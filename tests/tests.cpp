@@ -1416,6 +1416,47 @@ static void write(const QString &path, const QString &content) {
         QVERIFY(file.open(QIODevice::ReadOnly));
         QVERIFY(!file.readAll().contains("/Subtype /Image"));
     }
+    void displayMath() {
+        const QString loss = "# Loss\n\n$$\n\\mathcal{L} = \\big\\lVert \\epsilon - \\hat\\epsilon "
+                             "\\big\\rVert^2\n$$\n";
+        auto media = parseMedia(loss, "/tmp");
+        QVERIFY(media.math);
+        QVERIFY(media.svg.startsWith("<svg"));
+        QCOMPARE(media.text.trimmed(), QString("# Loss"));
+        QVERIFY(slideProblems(loss, "/tmp").isEmpty());
+        // One line, and a math fence, work too.
+        QVERIFY(parseMedia("$$ E = mc^2 $$\n", "/tmp").svg.startsWith("<svg"));
+        QVERIFY(parseMedia("```math\nE = mc^2\n```\n", "/tmp").svg.startsWith("<svg"));
+        // Dollars in code stay code.
+        QVERIFY(parseMedia("```\n$$\nx\n$$\n```\n", "/tmp").svg.isEmpty());
+        // TeX mistakes are named, and an open $$ is a mistake too.
+        QCOMPARE(slideProblems("$$\n\\frac{1}{\n$$\n", "/tmp").value(0),
+                 QString("TeX: Missing close brace"));
+        QVERIFY(slideProblems("$$\n\\foo x\n$$\n", "/tmp").value(0).contains("\\foo"));
+        QVERIFY(slideProblems("$$\nx\n", "/tmp").value(0).contains("$$"));
+        QVERIFY(slideProblems("![](photo.jpg)\n\n$$\nx\n$$\n", "/tmp")
+                    .join(' ')
+                    .contains("one media item"));
+        // Drawn in the text color, stretched delimiters included, and a short formula stays
+        // near text size instead of filling the slide.
+        QVariantMap palette{{"background", "#1a1b26"}, {"foreground", "#c0caf5"}};
+        auto ink = [&](const QString &source) {
+            QImage image(1920, 1080, QImage::Format_ARGB32_Premultiplied);
+            QPainter painter(&image);
+            paintSlide(&painter, image.rect(), source, "/tmp", palette);
+            painter.end();
+            QRect box;
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    if (image.pixelColor(x, y) == QColor("#c0caf5"))
+                        box |= QRect(x, y, 1, 1);
+            return box;
+        };
+        QVERIFY(!ink("$$\n\\big\\lVert \\big\\rVert\n$$\n").isEmpty());
+        const QRect small = ink("$$ x $$\n");
+        QVERIFY(!small.isEmpty());
+        QVERIFY2(small.height() < 200, qPrintable(QString::number(small.height())));
+    }
     void mediaDefaultsAndDirectives() {
         auto m = parseMedia("![](<City at night.JPG>)\n\n# Hello", "/tmp/deck");
         QCOMPARE(m.path, QString("/tmp/deck/images/City at night.JPG"));

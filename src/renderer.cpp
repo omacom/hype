@@ -2,6 +2,7 @@
 #include "budget.h"
 #include "images.h"
 #include "syntax.h"
+#include "tex.h"
 #include <atomic>
 #include <QCoreApplication>
 #include <QAbstractTextDocumentLayout>
@@ -348,6 +349,43 @@ static bool takeFence(QString &text, const QString &language, QString *body) {
     }
     return false;
 }
+// The first $$ formula outside code, taken out of the text, its TeX returned in body: $$ on
+// lines of their own around it, or $$ E = mc^2 $$ on one line. An unclosed one is an error.
+static bool takeDisplayMath(QString &text, QString *body, QString *error) {
+    static const QRegularExpression marker("^ {0,3}(`{3,}|~{3,})(.*)$");
+    int position = 0, fenceLength = 0;
+    QChar fence;
+    while (position < text.size()) {
+        int end = text.indexOf('\n', position);
+        if (end < 0)
+            end = text.size();
+        const QString line = text.mid(position, end - position);
+        if (const auto match = marker.match(line); match.hasMatch()) {
+            const QString run = match.captured(1);
+            if (!fenceLength) {
+                fence = run[0];
+                fenceLength = run.size();
+            } else if (run[0] == fence && run.size() >= fenceLength &&
+                       match.captured(2).trimmed().isEmpty()) {
+                fenceLength = 0;
+            }
+        } else if (!fenceLength && line.trimmed().startsWith("$$")) {
+            const int open = text.indexOf("$$", position) + 2, close = text.indexOf("$$", open);
+            if (close < 0) {
+                *error = tr("Close the formula with $$");
+                return false;
+            }
+            int after = text.indexOf('\n', close);
+            if (after < 0)
+                after = text.size();
+            *body = text.mid(open, close - open).trimmed();
+            text.remove(position, qMin(int(text.size()), after + 1) - position);
+            return true;
+        }
+        position = end + 1;
+    }
+    return false;
+}
 // The deck's colors by name, as var(--accent), and its colors and font as the SVG's defaults,
 // so a drawing follows the theme unless it says otherwise.
 static QByteArray themedSvg(const QString &svg, const QVariantMap &palette) {
@@ -424,6 +462,24 @@ Media parseMedia(const QString &source, const QString &base) {
         QString remaining = result.text, extra;
         result.svgBlocks += takeFence(remaining, "svg", &extra);
     }
+    // A formula takes the picture's place too, as an SVG that MathJax draws.
+    QString tex, mathError;
+    int mathBlocks = takeFence(result.text, "math", &tex) ||
+                     takeDisplayMath(result.text, &tex, &mathError);
+    if (mathBlocks) {
+        QString remaining = result.text, extra, ignored;
+        mathBlocks += takeFence(remaining, "math", &extra) ||
+                      takeDisplayMath(remaining, &extra, &ignored);
+        if (!result.svgBlocks) {
+            result.math = true;
+            result.svg = texToSvg(tex, &mathError);
+            if (!mathError.isEmpty())
+                mathError = "TeX: " + mathError;
+        }
+        result.svgBlocks += mathBlocks;
+    }
+    if (!mathError.isEmpty() && result.error.isEmpty())
+        result.error = mathError;
     cache.insert(key, new Media(result), qMax(1, int((key.size() + result.text.size()) * 2)));
     return result;
 }
@@ -489,7 +545,7 @@ QStringList slideProblems(const QString &source, const QString &base) {
     auto media = parseMedia(source, base);
     if (!media.error.isEmpty())
         errors << media.error;
-    if (media.svgBlocks) {
+    if (media.svgBlocks && !media.math) {
         if (const QString problem = svgProblem(media.svg); !problem.isEmpty())
             errors << problem;
     }
@@ -852,6 +908,10 @@ void paintSlide(QPainter *p, const QRectF &target, const QString &source, const 
         if (!overlayOnly && !backgroundOnly && svg.isValid() && !svg.viewBoxF().isEmpty()) {
             QSizeF size = svg.viewBoxF().size();
             size.scale(rect.size(), Qt::KeepAspectRatio);
+            // A formula stays near the size of slide text instead of filling the slide.
+            // MathJax draws 1000 units to the em; 110 px to the em suits a 1920 px slide.
+            if (media.math && size.width() > svg.viewBoxF().width() * 0.11)
+                size = svg.viewBoxF().size() * 0.11;
             svg.setAspectRatioMode(Qt::KeepAspectRatio);
             svg.render(p, QRectF(rect.center() - QPointF(size.width(), size.height()) / 2, size));
         }

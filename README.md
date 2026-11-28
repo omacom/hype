@@ -149,6 +149,16 @@ To draw something yourself, write SVG in an `svg` code block. It takes the place
 ```
 ````
 
+For a formula, write TeX between `$$` lines. It takes the place of the slide's image, in the theme's text color, and stays vector in PDF. Hype draws it with a bundled [MathJax](https://www.mathjax.org), so nothing else needs to be installed, and `hype check` names TeX mistakes. `$$ E = mc^2 $$` on one line and a `math` code block work too. One display formula goes on a slide; use `aligned` for several lines. Formulas inside text, such as `$x$`, aren't supported.
+
+```markdown
+# Training loss
+
+$$
+\mathcal{L}(\theta) = \mathbb{E}\,\big\lVert \epsilon - \epsilon_\theta(x_t, t) \big\rVert^2
+$$
+```
+
 Animated WebP and GIF images play inline in the preview and while presenting. Use the usual image syntax, such as `![](demo.webp)`, with the file in `images/`. Space pauses or resumes animations while presenting; PowerPoint exports automatically convert them to embedded MP4 videos, preserving the slide layout and playback settings. PDF exports capture their first frame.
 
 Each slide supports one image or video. Copy the whole presentation folder when sharing or moving it.
@@ -255,6 +265,8 @@ To build Hype yourself, install a C++17 compiler, CMake, Qt 6.9 or newer, FFmpeg
 The build uses a Qt toolchain from Qt's installer under `build/qt/` when present, newest first, then the system Qt, and checks for Qt 6.9 or newer before compiling. Set `CMAKE_PREFIX_PATH=/path/to/Qt/6.9.0/gcc_64` to select a different toolchain, and delete `build/CMakeCache.txt` when switching, since CMake remembers the Qt it found.
 
 For a launcher entry that rebuilds this checkout when opened, run `./bin/install-dev` and choose **Hype (Development)**.
+
+`src/vendor/mathjax.js` is MathJax (Apache-2.0, see `src/vendor/mathjax.LICENSE`) bundled for Qt's JavaScript engine. The build only embeds it; to make it again, run `npm install && npm run build` in `scripts/mathjax/`, which pins the MathJax and esbuild versions.
 
 Run `./bin/test` for the regression suite: the C++ tests (`hype_tests`, which read exported PDFs back with Qt Pdf from `qt6-webengine`) and the command-line tests (`hype_commands`, in Python). Arguments go to `ctest`, so `./bin/test -R hype_commands` runs only those. Set `HYPE_GUI_TESTS=0` to skip the C++ window-level tests on a machine without multimedia. Every string the window shows is translated; [docs/i18n.md](docs/i18n.md) covers adding one and how the translations are kept in sync. After building the tests, the presenter check can also run with two virtual displays:
 

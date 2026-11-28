@@ -101,6 +101,21 @@ without a color take the theme's text color, and text takes the font.
 ```
 ````
 
+A formula in TeX between `$$` lines takes the image's place too, drawn as
+vectors in the theme's text color. `$$ E = mc^2 $$` on one line, or a `math`
+code block, works the same. It holds one display formula (use `aligned` for
+several lines) with the AMS, `mathtools`, `boldsymbol`, `braket`, `cancel`,
+`color`, and `newcommand` packages. `hype check` names TeX mistakes. Formulas
+inside text, such as `$x$`, are not supported.
+
+```markdown
+# Training loss
+
+$$
+\mathcal{L}(\theta) = \mathbb{E}\,\big\lVert \epsilon - \epsilon_\theta(x_t, t) \big\rVert^2
+$$
+```
+
 Text on an image slide is overlaid in white over a slightly darkened picture.
 An image with a headline spans the slide unless you say `fit`.
 
