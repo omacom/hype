@@ -462,7 +462,8 @@ Media parseMedia(const QString &source, const QString &base) {
         QString remaining = result.text, extra;
         result.svgBlocks += takeFence(remaining, "svg", &extra);
     }
-    // A formula takes the picture's place too, as an SVG that MathJax draws.
+    // A formula takes the picture's place too, as an SVG that MathJax draws when the slide is
+    // drawn or checked. Parsing stays cheap: the window parses the slide on every keystroke.
     QString tex, mathError;
     int mathBlocks = takeFence(result.text, "math", &tex) ||
                      takeDisplayMath(result.text, &tex, &mathError);
@@ -472,9 +473,7 @@ Media parseMedia(const QString &source, const QString &base) {
                       takeDisplayMath(remaining, &extra, &ignored);
         if (!result.svgBlocks) {
             result.math = true;
-            result.svg = texToSvg(tex, &mathError);
-            if (!mathError.isEmpty())
-                mathError = "TeX: " + mathError;
+            result.tex = tex;
         }
         result.svgBlocks += mathBlocks;
     }
@@ -545,7 +544,12 @@ QStringList slideProblems(const QString &source, const QString &base) {
     auto media = parseMedia(source, base);
     if (!media.error.isEmpty())
         errors << media.error;
-    if (media.svgBlocks && !media.math) {
+    if (media.math) {
+        QString error;
+        texToSvg(media.tex, &error);
+        if (!error.isEmpty())
+            errors << "TeX: " + error;
+    } else if (media.svgBlocks) {
         if (const QString problem = svgProblem(media.svg); !problem.isEmpty())
             errors << problem;
     }
@@ -898,13 +902,15 @@ void paintSlide(QPainter *p, const QRectF &target, const QString &source, const 
     QString text = media.text.trimmed();
     auto problems = slideProblems(source, base);
     QRectF area(130, 90, 1660, 900);
-    if (!media.svg.isEmpty() && media.file.isEmpty()) {
+    QString error;
+    const QString drawing = media.math ? texToSvg(media.tex, &error) : media.svg;
+    if (!drawing.isEmpty() && media.file.isEmpty()) {
         // Like a video, a drawing under a headline leaves the headline a band at the top.
         const QRectF rect =
             text.isEmpty() ? QRectF(70, 50, 1780, 980) : QRectF(100, 280, 1720, 730);
         if (!text.isEmpty())
             area = QRectF(130, 40, 1660, 205);
-        QSvgRenderer svg(themedSvg(media.svg, palette));
+        QSvgRenderer svg(themedSvg(drawing, palette));
         if (!overlayOnly && !backgroundOnly && svg.isValid() && !svg.viewBoxF().isEmpty()) {
             QSizeF size = svg.viewBoxF().size();
             size.scale(rect.size(), Qt::KeepAspectRatio);

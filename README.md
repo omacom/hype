@@ -149,7 +149,7 @@ To draw something yourself, write SVG in an `svg` code block. It takes the place
 ```
 ````
 
-For a formula, write TeX between `$$` lines. It takes the place of the slide's image, in the theme's text color, and stays vector in PDF. Hype draws it with a bundled [MathJax](https://www.mathjax.org), so nothing else needs to be installed, and `hype check` names TeX mistakes. `$$ E = mc^2 $$` on one line and a `math` code block work too. One display formula goes on a slide; use `aligned` for several lines. Formulas inside text, such as `$x$`, aren't supported.
+For a formula, write TeX between `$$` lines. It takes the place of the slide's image, in the theme's text color, and stays vector in PDF. Hype draws it with a bundled [MathJax](https://www.mathjax.org), so nothing else needs to be installed, and `hype check` names TeX mistakes. `$$ E = mc^2 $$` on one line and a `math` code block work too. One display formula goes on a slide; use `aligned` for several lines. Formulas inside text, such as `$x$`, aren't supported. The first new formula in a run takes about a second, because MathJax loads. Hype keeps each drawn formula in `~/.cache/hype/formulas`, so a deck opens again without MathJax.
 
 ```markdown
 # Training loss

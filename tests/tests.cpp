@@ -5,6 +5,7 @@
 #include "renderer.h"
 #include "images.h"
 #include "syntax.h"
+#include "tex.h"
 #include "translator.h"
 #include <QApplication>
 #include <QAbstractTextDocumentLayout>
@@ -353,6 +354,8 @@ static void write(const QString &path, const QString &content) {
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDirectory.path());
         // New decks take the desktop's theme, so keep this machine's theme out of the tests.
         qputenv("XDG_STATE_HOME", settingsDirectory.path().toUtf8());
+        // Formulas stay in memory, out of this machine's cache, unless a test picks a folder.
+        setTexCacheDirectory({});
     }
     void portalFileDialogs() {
         if (!qEnvironmentVariableIsSet("HYPE_PORTAL_TESTS"))
@@ -1419,16 +1422,20 @@ static void write(const QString &path, const QString &content) {
     void displayMath() {
         const QString loss = "# Loss\n\n$$\n\\mathcal{L} = \\big\\lVert \\epsilon - \\hat\\epsilon "
                              "\\big\\rVert^2\n$$\n";
+        // Parsing only finds the TeX: the window parses on every keystroke, so MathJax waits
+        // until the slide is drawn or checked.
+        const int drawn = texConversions();
         auto media = parseMedia(loss, "/tmp");
         QVERIFY(media.math);
-        QVERIFY(media.svg.startsWith("<svg"));
+        QCOMPARE(media.tex, QString("\\mathcal{L} = \\big\\lVert \\epsilon - \\hat\\epsilon \\big\\rVert^2"));
         QCOMPARE(media.text.trimmed(), QString("# Loss"));
+        QCOMPARE(texConversions(), drawn);
         QVERIFY(slideProblems(loss, "/tmp").isEmpty());
         // One line, and a math fence, work too.
-        QVERIFY(parseMedia("$$ E = mc^2 $$\n", "/tmp").svg.startsWith("<svg"));
-        QVERIFY(parseMedia("```math\nE = mc^2\n```\n", "/tmp").svg.startsWith("<svg"));
+        QCOMPARE(parseMedia("$$ E = mc^2 $$\n", "/tmp").tex, QString("E = mc^2"));
+        QCOMPARE(parseMedia("```math\nE = mc^2\n```\n", "/tmp").tex, QString("E = mc^2\n"));
         // Dollars in code stay code.
-        QVERIFY(parseMedia("```\n$$\nx\n$$\n```\n", "/tmp").svg.isEmpty());
+        QVERIFY(!parseMedia("```\n$$\nx\n$$\n```\n", "/tmp").math);
         // TeX mistakes are named, and an open $$ is a mistake too.
         QCOMPARE(slideProblems("$$\n\\frac{1}{\n$$\n", "/tmp").value(0),
                  QString("TeX: Missing close brace"));
@@ -1456,6 +1463,134 @@ static void write(const QString &path, const QString &content) {
         const QRect small = ink("$$ x $$\n");
         QVERIFY(!small.isEmpty());
         QVERIFY2(small.height() < 200, qPrintable(QString::number(small.height())));
+    }
+    void formulasCachedOnDisk() {
+        QTemporaryDir cache;
+        setTexCacheDirectory(cache.path());
+        auto guard = qScopeGuard([] { setTexCacheDirectory({}); });
+        auto files = [&] { return QDir(cache.path()).entryList({"*.svg"}, QDir::Files); };
+        const QString tex = "\\sqrt{" + QString::number(QDateTime::currentMSecsSinceEpoch()) + "}";
+        QString error;
+        int drawn = texConversions();
+        const QString svg = texToSvg(tex, &error);
+        QVERIFY(svg.startsWith("<svg") && error.isEmpty());
+        QCOMPARE(texConversions(), drawn + 1);
+        QCOMPARE(files().size(), 1);
+        // A later run finds it on disk, without MathJax.
+        clearTexMemoryCache();
+        QCOMPARE(texToSvg(tex, &error), svg);
+        QCOMPARE(texConversions(), drawn + 1);
+        // A damaged file is drawn again.
+        write(cache.path() + "/" + files().first(), "garbage");
+        clearTexMemoryCache();
+        QCOMPARE(texToSvg(tex, &error), svg);
+        QCOMPARE(texConversions(), drawn + 2);
+        // Mistakes are never kept on disk.
+        QVERIFY(texToSvg("\\foo", &error).isEmpty());
+        QVERIFY(error.contains("\\foo"));
+        QCOMPARE(files().size(), 1);
+        // Without a folder, nothing is written.
+        setTexCacheDirectory({});
+        QVERIFY(!texToSvg(tex + "+1", &error).isEmpty());
+        QCOMPARE(files().size(), 1);
+    }
+    void reopenedDeckDrawsFormulasFromDisk() {
+        QTemporaryDir cache, folder;
+        setTexCacheDirectory(cache.path());
+        auto guard = qScopeGuard([] { setTexCacheDirectory({}); });
+        const QString unique = QString::number(QDateTime::currentMSecsSinceEpoch());
+        write(folder.path() + "/talk.md", "# One\n\n$$\n\\alpha_{" + unique + "}\n$$\n\n---\n\n"
+                                          "$$ \\beta^{" + unique + "} $$\n");
+        auto drawAll = [&] {
+            Deck deck;
+            QVERIFY(deck.loadPath(folder.path() + "/talk.md"));
+            for (int i = 0; i < deck.count(); ++i) {
+                QImage image(480, 270, QImage::Format_ARGB32_Premultiplied);
+                QPainter painter(&image);
+                paintSlide(&painter, image.rect(), deck.slide(i), deck.baseDir(), deck.palette());
+            }
+        };
+        const int before = texConversions();
+        drawAll();
+        QCOMPARE(texConversions(), before + 2);
+        // The next run starts with an empty memory, and MathJax isn't needed at all.
+        clearTexMemoryCache();
+        drawAll();
+        QCOMPARE(texConversions(), before + 2);
+    }
+    void formulasFromManyThreads() {
+        // Starting MathJax returns at once; the load happens on its own thread.
+        QElapsedTimer timer;
+        timer.start();
+        prepareTex();
+        QVERIFY2(timer.elapsed() < 100, qPrintable(QString::number(timer.elapsed())));
+        // Every render thread can ask at once, for different formulas and the same one, and
+        // each gets what one thread alone would.
+        const QString unique = QString::number(QDateTime::currentMSecsSinceEpoch());
+        QStringList formulas;
+        for (int i = 0; i < 12; ++i)
+            formulas << QString("x_{%1} + \\frac{%2}{%3}").arg(i % 6).arg(unique).arg(i % 6);
+        QList<QFuture<QString>> futures;
+        for (const QString &tex : formulas)
+            futures << QtConcurrent::run([tex] {
+                QString error;
+                return texToSvg(tex, &error);
+            });
+        for (int i = 0; i < formulas.size(); ++i) {
+            const QString svg = futures[i].result();
+            QVERIFY(svg.startsWith("<svg"));
+            QString error;
+            QCOMPARE(svg, texToSvg(formulas[i], &error));
+            QCOMPARE(svg, futures[i % 6].result());
+        }
+    }
+    void mathPerformance() {
+        if (!qEnvironmentVariableIsSet("HYPE_BENCHMARK"))
+            QSKIP("Set HYPE_BENCHMARK=1 for formula timings");
+        auto timed = [](const char *what, const QString &tex) {
+            QElapsedTimer timer;
+            timer.start();
+            QString error;
+            const QString svg = texToSvg(tex, &error);
+            qInfo() << what << timer.nsecsElapsed() / 1e6 << "ms";
+            QVERIFY2(!svg.isEmpty() && error.isEmpty(), qPrintable(error));
+        };
+        QTemporaryDir cache;
+        setTexCacheDirectory(cache.path());
+        auto guard = qScopeGuard([] { setTexCacheDirectory({}); });
+        const QString unique = QString::number(QDateTime::currentMSecsSinceEpoch());
+        timed("First formula, MathJax cold:", "a_{" + unique + "}");
+        timed("New formula, MathJax warm:", "\\frac{b}{" + unique + "}");
+        timed("Same formula again:", "\\frac{b}{" + unique + "}");
+        clearTexMemoryCache();
+        timed("Same formula in a later run, from disk:", "\\frac{b}{" + unique + "}");
+        QThread *thread = QThread::create([&] { timed("First formula on another thread:", "c_{" + unique + "}"); });
+        thread->start();
+        thread->wait();
+        delete thread;
+        // A deck of formulas rendered as thumbnails, on the thumbnail threads.
+        QTemporaryDir tmp;
+        QString source;
+        for (int i = 0; i < 13; ++i)
+            source += QString("$$\nx_{%1} = \\sqrt{%2}\n$$\n\n---\n\n").arg(i).arg(unique);
+        write(tmp.path() + "/talk.md", source);
+        Deck d;
+        QVERIFY(d.loadPath(tmp.path() + "/talk.md"));
+        Thumbnails provider(&d);
+        QElapsedTimer timer;
+        timer.start();
+        // Each spy listens from the request on, so a thumbnail that finishes early still counts.
+        std::vector<std::unique_ptr<QQuickImageResponse>> responses;
+        std::vector<std::unique_ptr<QSignalSpy>> spies;
+        for (int i = 0; i < d.count(); ++i) {
+            responses.emplace_back(provider.requestImageResponse(d.renderId(i), QSize(340, 192)));
+            spies.emplace_back(std::make_unique<QSignalSpy>(responses.back().get(),
+                                                            &QQuickImageResponse::finished));
+        }
+        for (auto &finished : spies)
+            QVERIFY(finished->count() || finished->wait(30000));
+        qInfo() << d.count() << "formula thumbnails, cold:" << timer.elapsed() << "ms";
+        provider.shutdown();
     }
     void mediaDefaultsAndDirectives() {
         auto m = parseMedia("![](<City at night.JPG>)\n\n# Hello", "/tmp/deck");

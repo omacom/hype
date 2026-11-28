@@ -6,6 +6,7 @@
 #include "images.h"
 #include "pptx.h"
 #include "renderer.h"
+#include "tex.h"
 #include <QGuiApplication>
 #include <QCache>
 #include <QClipboard>
@@ -347,6 +348,11 @@ void Deck::apply(const QString &source, int selected, bool history, int anchor,
         m_renderIds.clear();
     m_source = source;
     m_parsed = parsed;
+    // Editing a deck with formulas, or typing one, starts MathJax loading in the background,
+    // so a new formula doesn't wait for it. Opening one doesn't: formulas drawn before come
+    // from the disk cache, and the first one that isn't there starts MathJax anyway.
+    if (history && (source.contains("$$") || source.contains("```math")))
+        prepareTex();
     m_slideChecked = structure;
     m_selected = qBound(0, selected, count() - 1);
     m_anchor = qBound(0, anchor < 0 ? selected : anchor, count() - 1);

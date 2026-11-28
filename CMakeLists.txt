@@ -38,6 +38,10 @@ target_link_libraries(hype_core PUBLIC
   Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia Qt6::Concurrent
   Qt6::DBus Qt6::Svg PkgConfig::WEBP ZLIB::ZLIB)
 target_compile_options(hype_core PUBLIC -Wall -Wextra)
+# Formulas cached on disk are named for the MathJax build that drew them.
+file(SHA1 ${CMAKE_SOURCE_DIR}/src/vendor/mathjax.js mathjax_sha1)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/vendor/mathjax.js)
+set_source_files_properties(src/tex.cpp PROPERTIES COMPILE_DEFINITIONS HYPE_MATHJAX_SHA1="${mathjax_sha1}")
 set_target_properties(hype_core PROPERTIES INTERPROCEDURAL_OPTIMIZATION ON)
 
 # The version comes from the release, never from the code: a tag's tarball unpacks as hype-<version>, and a checkout asks git.

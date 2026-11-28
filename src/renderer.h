@@ -11,7 +11,8 @@ struct Media {
     QString file, path, poster, error, background;
     QString svg; // A ```svg fence, drawn as vectors where a picture would be
     int svgBlocks = 0;
-    bool math = false; // The svg is a $$ formula, drawn by MathJax
+    bool math = false; // A $$ formula in tex takes the svg's place, drawn by MathJax
+    QString tex;
     bool video = false, span = false, loop = false, muted = false, autoplay = true;
     double overlay = 0;
     QString text;
