@@ -545,13 +545,13 @@ QString ensurePoster(const QString &video, const QString &base) {
     }
     return result;
 }
-QStringList slideProblems(const QString &source, const QString &base) {
+QStringList slideProblems(const QString &source, const QString &base, const QString &font) {
     QStringList errors;
     auto media = parseMedia(source, base);
     if (!media.error.isEmpty())
         errors << media.error;
     if (media.math) {
-        if (const QString error = texError(media.tex); !error.isEmpty())
+        if (const QString error = texError(media.tex, font); !error.isEmpty())
             errors << "TeX: " + error;
     } else if (media.svgBlocks) {
         if (const QString problem = svgProblem(media.svg); !problem.isEmpty())
@@ -904,13 +904,11 @@ void paintSlide(QPainter *p, const QRectF &target, const QString &source, const 
         p->fillRect(QRectF(0, 0, 1920, 1080), QColor(palette["background"].toString()));
     auto media = parseMedia(source, base);
     QString text = media.text.trimmed();
-    // Drawn before the check, which then finds a formula's mistake without MathJax.
-    QString error;
-    const QString drawing =
-        media.math ? texToSvg(media.tex, &error, palette.value("font", "JetBrains Mono").toString())
-                   : media.svg;
-    auto problems = slideProblems(source, base);
+    const QString font = palette.value("font", "JetBrains Mono").toString();
+    auto problems = slideProblems(source, base, font);
     QRectF area(130, 90, 1660, 900);
+    QString error;
+    const QString drawing = media.math ? texToSvg(media.tex, &error, font) : media.svg;
     if (!drawing.isEmpty() && media.file.isEmpty()) {
         // Like a video, a drawing under a headline leaves the headline a band at the top.
         const QRectF rect =

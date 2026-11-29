@@ -6,7 +6,6 @@
 #include <QFileInfo>
 #include <QFont>
 #include <QFontMetricsF>
-#include <QHash>
 #include <QJSEngine>
 #include <QLoggingCategory>
 #include <QMutex>
@@ -134,8 +133,8 @@ class MathJax {
 };
 
 QMutex cacheMutex;
+// Drawings by font and formula, and, under mistakeKey, each formula's mistake in any font.
 QCache<QString, Converted> memory(4 * 1024 * 1024);
-QHash<QString, QString> mistakes; // For each formula drawn in any font: its mistake, or nothing
 std::atomic<int> conversions{0};
 bool directoryChosen = false;
 QString directory;
@@ -161,11 +160,14 @@ bool wholeSvg(const QString &svg) {
         xml.readNext();
     return svg.startsWith("<svg") && !xml.hasError();
 }
+// A font is never empty, so this key never names a drawing.
+QString mistakeKey(const QString &tex) { return '\n' + tex; }
 void remember(const QString &key, const QString &tex, const Converted &converted) {
     QMutexLocker lock(&cacheMutex);
     memory.insert(key, new Converted(converted),
                   qMax(1, int((key.size() + converted.svg.size() + converted.error.size()) * 2)));
-    mistakes.insert(tex, converted.error);
+    memory.insert(mistakeKey(tex), new Converted{{}, converted.error},
+                  qMax(1, int((tex.size() + converted.error.size()) * 2)));
 }
 }
 
@@ -204,14 +206,14 @@ QString texToSvg(const QString &tex, QString *error, const QString &font) {
     *error = converted.error;
     return converted.svg;
 }
-QString texError(const QString &tex) {
+QString texError(const QString &tex, const QString &font) {
     {
         QMutexLocker lock(&cacheMutex);
-        if (const auto found = mistakes.constFind(tex); found != mistakes.constEnd())
-            return *found;
+        if (const auto known = memory.object(mistakeKey(tex)))
+            return known->error;
     }
     QString error;
-    texToSvg(tex, &error);
+    texToSvg(tex, &error, font);
     return error;
 }
 void prepareTex() { MathJax::instance().prepare(); }
@@ -223,7 +225,6 @@ void setTexCacheDirectory(const QString &chosen) {
 void clearTexMemoryCache() {
     QMutexLocker lock(&cacheMutex);
     memory.clear();
-    mistakes.clear();
 }
 int texConversions() { return conversions.load(); }
 

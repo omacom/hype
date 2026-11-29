@@ -37,7 +37,9 @@ Media parseMedia(const QString &source, const QString &base);
 int translationGeneration();
 void retranslateSlides();
 QString ensurePoster(const QString &video, const QString &base);
-QStringList slideProblems(const QString &source, const QString &base);
+// font is the deck's, so a formula the check draws is the one its slide needs.
+QStringList slideProblems(const QString &source, const QString &base,
+                          const QString &font = "JetBrains Mono");
 void layoutSlideText(QTextDocument &document, const QString &markdown, const QVariantMap &palette,
                      qreal fontSize, qreal width, bool centered, bool code);
 void paintSlide(QPainter *painter, const QRectF &target, const QString &source, const QString &base,

@@ -1492,6 +1492,17 @@ static void write(const QString &path, const QString &content) {
         QCOMPARE(texError(tex), QString());
         QCOMPARE(texConversions(), drawn);
         QVERIFY(texError("\\text{a} \\frac{1}{" + unique).contains("brace"));
+        // A check in the deck's font draws what its slide needs, as hype check and export check
+        // before they paint: one MathJax run, not one for each font.
+        const QString slide = "$$\n\\text{Once " + unique + "} y\n$$\n";
+        const QVariantMap serif{{"background", "#1a1b26"}, {"foreground", "#c0caf5"}, {"font", "Liberation Serif"}};
+        const int before = texConversions();
+        QVERIFY(slideProblems(slide, "/tmp", "Liberation Serif").isEmpty());
+        QImage once(480, 270, QImage::Format_ARGB32_Premultiplied);
+        QPainter oncePainter(&once);
+        paintSlide(&oncePainter, once.rect(), slide, "/tmp", serif);
+        oncePainter.end();
+        QCOMPARE(texConversions(), before + 1);
         // The text shows on the slide, in the text color.
         QImage image(1920, 1080, QImage::Format_ARGB32_Premultiplied);
         QPainter painter(&image);
@@ -1551,6 +1562,33 @@ static void write(const QString &path, const QString &content) {
         setTexCacheDirectory({});
         QVERIFY(!texToSvg(tex + "+1", &error).isEmpty());
         QCOMPARE(files().size(), 1);
+    }
+    void formulaMistakesShareTheMemoryLimit() {
+        // What Hype knows about mistakes shares the drawings' memory limit: large drawings push
+        // out what an older formula was checked for, so typing for hours doesn't grow memory.
+        QTemporaryDir cache;
+        setTexCacheDirectory(cache.path());
+        auto guard = qScopeGuard([] { setTexCacheDirectory({}); });
+        const QString unique = QString::number(QDateTime::currentMSecsSinceEpoch());
+        QString error;
+        texToSvg("\\sqrt{" + unique + "}", &error);
+        texToSvg("\\sqrt[3]{" + unique + "}", &error);
+        const QStringList files = QDir(cache.path()).entryList({"*.svg"}, QDir::Files);
+        QCOMPARE(files.size(), 2);
+        // A mistake is never on disk, so only memory knows it.
+        const QString mistake = "\\frac{1}{" + unique;
+        clearTexMemoryCache();
+        QVERIFY(!texError(mistake).isEmpty());
+        const int drawn = texConversions();
+        QVERIFY(!texError(mistake).isEmpty());
+        QCOMPARE(texConversions(), drawn);
+        // Two drawings of 2.4 MB each in memory fill more than its 4 MB.
+        for (const QString &file : files)
+            write(cache.path() + "/" + file, "<svg>" + QByteArray("<g/>").repeated(300000) + "</svg>");
+        texToSvg("\\sqrt{" + unique + "}", &error);
+        texToSvg("\\sqrt[3]{" + unique + "}", &error);
+        QVERIFY(!texError(mistake).isEmpty());
+        QCOMPARE(texConversions(), drawn + 1);
     }
     void reopenedDeckDrawsFormulasFromDisk() {
         QTemporaryDir cache, folder;

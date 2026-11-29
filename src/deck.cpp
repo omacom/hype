@@ -1456,7 +1456,8 @@ bool Deck::exportPdf(const QString &path) {
     if (!validateStructure("export"))
         return false;
     for (int i = 0; i < count(); ++i) {
-        auto errors = slideProblems(slide(i), baseDir());
+        auto errors =
+            slideProblems(slide(i), baseDir(), palette().value("font", "JetBrains Mono").toString());
         if (!errors.isEmpty()) {
             setStatus(tr("Slide %1: %2").arg(i + 1).arg(errors.join("; ")));
             return false;
@@ -1513,7 +1514,8 @@ bool Deck::renderImages(const QString &directory, int width, bool powerPoint) {
     if (!validateStructure("export"))
         return false;
     for (int i = 0; i < count(); ++i) {
-        auto errors = slideProblems(slide(i), baseDir());
+        auto errors =
+            slideProblems(slide(i), baseDir(), palette().value("font", "JetBrains Mono").toString());
         if (!errors.isEmpty()) {
             setStatus(tr("Slide %1: %2").arg(i + 1).arg(errors.join("; ")));
             return false;
