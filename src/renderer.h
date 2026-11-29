@@ -11,6 +11,8 @@ struct Media {
     QString file, path, poster, error, background;
     QString svg; // A ```svg fence, drawn as vectors where a picture would be
     int svgBlocks = 0;
+    bool math = false; // A $$ formula in tex takes the svg's place, drawn by MathJax
+    QString tex;
     bool video = false, span = false, loop = false, muted = false, autoplay = true;
     double overlay = 0;
     QString text;
@@ -35,7 +37,9 @@ Media parseMedia(const QString &source, const QString &base);
 int translationGeneration();
 void retranslateSlides();
 QString ensurePoster(const QString &video, const QString &base);
-QStringList slideProblems(const QString &source, const QString &base);
+// font is the deck's, so a formula the check draws is the one its slide needs.
+QStringList slideProblems(const QString &source, const QString &base,
+                          const QString &font = "JetBrains Mono");
 void layoutSlideText(QTextDocument &document, const QString &markdown, const QVariantMap &palette,
                      qreal fontSize, qreal width, bool centered, bool code);
 void paintSlide(QPainter *painter, const QRectF &target, const QString &source, const QString &base,
