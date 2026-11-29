@@ -1492,6 +1492,13 @@ static void write(const QString &path, const QString &content) {
         QCOMPARE(texError(tex), QString());
         QCOMPARE(texConversions(), drawn);
         QVERIFY(texError("\\text{a} \\frac{1}{" + unique).contains("brace"));
+        // A deck can name an empty font. Its drawing and what Hype knows about the formula's
+        // mistakes are kept apart, so the drawing stays.
+        const QString empty = "\\sqrt{" + unique + "}";
+        QString emptyError;
+        const QString first = texToSvg(empty, &emptyError, "");
+        QVERIFY(!first.isEmpty());
+        QCOMPARE(texToSvg(empty, &emptyError, ""), first);
         // A check in the deck's font draws what its slide needs, as hype check and export check
         // before they paint: one MathJax run, not one for each font.
         const QString slide = "$$\n\\text{Once " + unique + "} y\n$$\n";

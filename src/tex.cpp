@@ -133,7 +133,7 @@ class MathJax {
 };
 
 QMutex cacheMutex;
-// Drawings by font and formula, and, under mistakeKey, each formula's mistake in any font.
+// Drawings under drawingKey, and each formula's mistake in any font under mistakeKey.
 QCache<QString, Converted> memory(4 * 1024 * 1024);
 std::atomic<int> conversions{0};
 bool directoryChosen = false;
@@ -160,11 +160,12 @@ bool wholeSvg(const QString &svg) {
         xml.readNext();
     return svg.startsWith("<svg") && !xml.hasError();
 }
-// A font is never empty, so this key never names a drawing.
-QString mistakeKey(const QString &tex) { return '\n' + tex; }
+// A font can be any text, even empty, so the two kinds of key differ in their first character.
+QString drawingKey(const QString &key) { return 'd' + key; }
+QString mistakeKey(const QString &tex) { return 'm' + tex; }
 void remember(const QString &key, const QString &tex, const Converted &converted) {
     QMutexLocker lock(&cacheMutex);
-    memory.insert(key, new Converted(converted),
+    memory.insert(drawingKey(key), new Converted(converted),
                   qMax(1, int((key.size() + converted.svg.size() + converted.error.size()) * 2)));
     memory.insert(mistakeKey(tex), new Converted{{}, converted.error},
                   qMax(1, int((tex.size() + converted.error.size()) * 2)));
@@ -175,7 +176,7 @@ QString texToSvg(const QString &tex, QString *error, const QString &font) {
     const QString key = font + '\n' + tex;
     {
         QMutexLocker lock(&cacheMutex);
-        if (const auto hit = memory.object(key)) {
+        if (const auto hit = memory.object(drawingKey(key))) {
             *error = hit->error;
             return hit->svg;
         }
