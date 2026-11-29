@@ -1441,6 +1441,7 @@ static void write(const QString &path, const QString &content) {
                  QString("TeX: Missing close brace"));
         QVERIFY(slideProblems("$$\n\\foo x\n$$\n", "/tmp").value(0).contains("\\foo"));
         QVERIFY(slideProblems("$$\nx\n", "/tmp").value(0).contains("$$"));
+        QVERIFY(slideProblems("$$ x $$\n\n$$\ny\n", "/tmp").join(' ').contains("$$"));
         QVERIFY(slideProblems("![](photo.jpg)\n\n$$\nx\n$$\n", "/tmp")
                     .join(' ')
                     .contains("one media item"));
@@ -1464,6 +1465,59 @@ static void write(const QString &path, const QString &content) {
         QVERIFY(!small.isEmpty());
         QVERIFY2(small.height() < 200, qPrintable(QString::number(small.height())));
     }
+    void formulaTextInSlideFont() {
+        // \text is set in the slide's font, and Qt measures it, so the symbol after it starts
+        // where the text ends: no overlap, no gap.
+        const QString unique = QString::number(QDateTime::currentMSecsSinceEpoch());
+        const QString tex = "\\text{Wide " + unique + "} x";
+        for (const QString family : {"Liberation Mono", "Liberation Serif"}) {
+            QString error;
+            const QString svg = texToSvg(tex, &error, family);
+            QVERIFY2(error.isEmpty(), qPrintable(error));
+            QVERIFY(svg.contains("font-family: " + family));
+            QVERIFY(svg.contains(">Wide " + unique + "</text>"));
+            const auto size = QRegularExpression("font-size=\"([0-9.]+)px\"").match(svg);
+            const auto next = QRegularExpression("data-mml-node=\"mi\" transform=\"translate\\(([0-9.]+),")
+                                  .match(svg);
+            QVERIFY(size.hasMatch() && next.hasMatch());
+            QFont font(family);
+            font.setPixelSize(1000);
+            const double width =
+                QFontMetricsF(font).horizontalAdvance("Wide " + unique) * size.captured(1).toDouble() / 1000;
+            QVERIFY2(qAbs(next.captured(1).toDouble() - width) < 2,
+                     qPrintable(next.captured(1) + " vs " + QString::number(width)));
+        }
+        // A mistake doesn't depend on the font, so checking a drawn formula needs no MathJax.
+        const int drawn = texConversions();
+        QCOMPARE(texError(tex), QString());
+        QCOMPARE(texConversions(), drawn);
+        QVERIFY(texError("\\text{a} \\frac{1}{" + unique).contains("brace"));
+        // The text shows on the slide, in the text color.
+        QImage image(1920, 1080, QImage::Format_ARGB32_Premultiplied);
+        QPainter painter(&image);
+        paintSlide(&painter, image.rect(), "$$\n\\text{Hype}\n$$\n", "/tmp",
+                   {{"background", "#1a1b26"}, {"foreground", "#c0caf5"}, {"font", "Liberation Sans"}});
+        painter.end();
+        int ink = 0;
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x)
+                ink += image.pixelColor(x, y) == QColor("#c0caf5");
+        QVERIFY2(ink > 500, qPrintable(QString::number(ink)));
+    }
+    void formulasDontShareDefinitions() {
+        // Each formula starts fresh: a command one formula defines is unknown to the next, so
+        // the order slides are drawn in, and the cache, can't change the math.
+        const QString unique = QString::number(QDateTime::currentMSecsSinceEpoch());
+        QCOMPARE(texError("\\newcommand{\\hypeshared}{x} \\hypeshared " + unique), QString());
+        QVERIFY(texError("\\hypeshared " + unique).contains("\\hypeshared"));
+        QCOMPARE(texError("\\definecolor{hypeshared}{rgb}{1,0,0} \\color{hypeshared}{x} " + unique),
+                 QString());
+        QString error;
+        QVERIFY(!texToSvg("\\color{hypeshared}{x} " + unique, &error).contains("#ff0000"));
+        // A label is defined once in each formula, not once in the run.
+        QCOMPARE(texError("\\begin{align}x\\label{hypeshared}\\end{align} " + unique), QString());
+        QCOMPARE(texError("\\begin{align}y\\label{hypeshared}\\end{align} " + unique), QString());
+    }
     void formulasCachedOnDisk() {
         QTemporaryDir cache;
         setTexCacheDirectory(cache.path());
@@ -1480,11 +1534,15 @@ static void write(const QString &path, const QString &content) {
         clearTexMemoryCache();
         QCOMPARE(texToSvg(tex, &error), svg);
         QCOMPARE(texConversions(), drawn + 1);
-        // A damaged file is drawn again.
+        // A damaged file is drawn again, also one that starts like an SVG.
         write(cache.path() + "/" + files().first(), "garbage");
         clearTexMemoryCache();
         QCOMPARE(texToSvg(tex, &error), svg);
         QCOMPARE(texConversions(), drawn + 2);
+        write(cache.path() + "/" + files().first(), svg.left(svg.size() / 2).toUtf8());
+        clearTexMemoryCache();
+        QCOMPARE(texToSvg(tex, &error), svg);
+        QCOMPARE(texConversions(), drawn + 3);
         // Mistakes are never kept on disk.
         QVERIFY(texToSvg("\\foo", &error).isEmpty());
         QVERIFY(error.contains("\\foo"));
@@ -3750,6 +3808,14 @@ static void write(const QString &path, const QString &content) {
                  QString("# Headline\n![](<new.png>)"));
         QCOMPARE(withReplacedMedia("# Headline", "new.png"),
                  QString("# Headline\n![](<new.png>)\n"));
+        // An image takes a formula's place, as it takes a picture's.
+        for (const QString formula : {"$$\nx^2\n$$\n", "$$ x^2 $$\n", "```math\nx^2\n```\n"}) {
+            const auto replaced = parseMedia(withReplacedMedia("# Headline\n\n" + formula, "new.png"), {});
+            QCOMPARE(replaced.file, QString("new.png"));
+            QVERIFY(!replaced.math);
+            QVERIFY2(replaced.error.isEmpty(), qPrintable(replaced.error));
+            QCOMPARE(replaced.text.trimmed(), QString("# Headline"));
+        }
 
         // Importing a file onto a placed slide keeps it in the corner.
         QTemporaryDir tmp;

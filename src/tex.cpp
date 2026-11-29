@@ -4,6 +4,9 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFont>
+#include <QFontMetricsF>
+#include <QHash>
 #include <QJSEngine>
 #include <QLoggingCategory>
 #include <QMutex>
@@ -11,11 +14,24 @@
 #include <QStandardPaths>
 #include <QThread>
 #include <QWaitCondition>
+#include <QXmlStreamReader>
 #include <atomic>
 
 namespace {
 struct Converted {
     QString svg, error;
+};
+// MathJax measures text with a browser. Without one, Qt measures each \text, in ems.
+class Fonts : public QObject {
+    Q_OBJECT
+  public:
+    Q_INVOKABLE double width(const QString &text, const QString &family, bool bold, bool italic) const {
+        QFont font(family);
+        font.setPixelSize(1000);
+        font.setBold(bold);
+        font.setItalic(italic);
+        return QFontMetricsF(font).horizontalAdvance(text) / 1000;
+    }
 };
 // MathJax takes most of a second to load, so one copy serves every thread that draws slides.
 // A QJSEngine belongs to the thread that made it, so it lives on a thread of its own, and
@@ -30,11 +46,12 @@ class MathJax {
         QMutexLocker lock(&m_mutex);
         start();
     }
-    Converted convert(const QString &tex) {
+    Converted convert(const QString &tex, const QString &font) {
         QMutexLocker caller(&m_callers);
         QMutexLocker lock(&m_mutex);
         start();
         m_job = tex;
+        m_jobFont = font;
         m_hasJob = true;
         m_hasResult = false;
         m_wake.wakeAll();
@@ -63,6 +80,9 @@ class MathJax {
     }
     void run() {
         QJSEngine engine;
+        Fonts fonts;
+        QJSEngine::setObjectOwnership(&fonts, QJSEngine::CppOwnership);
+        engine.globalObject().setProperty("hypeFonts", engine.newQObject(&fonts));
         QJSValue convert;
         QString loadError;
         QFile file(":/vendor/mathjax.js");
@@ -84,14 +104,14 @@ class MathJax {
                 m_wake.wait(&m_mutex);
                 continue;
             }
-            const QString tex = m_job;
+            const QString tex = m_job, font = m_jobFont;
             m_hasJob = false;
             lock.unlock();
             Converted result;
             if (!loadError.isEmpty()) {
                 result.error = loadError;
             } else {
-                const QJSValue value = convert.call({tex});
+                const QJSValue value = convert.call({tex, font});
                 if (value.isError())
                     result.error = value.toString();
                 else if (value.property("error").isString())
@@ -108,20 +128,21 @@ class MathJax {
     QMutex m_callers, m_mutex;
     QWaitCondition m_wake, m_done;
     QThread *m_thread = nullptr;
-    QString m_job;
+    QString m_job, m_jobFont;
     Converted m_result;
     bool m_hasJob = false, m_hasResult = false, m_stop = false;
 };
 
 QMutex cacheMutex;
 QCache<QString, Converted> memory(4 * 1024 * 1024);
+QHash<QString, QString> mistakes; // For each formula drawn in any font: its mistake, or nothing
 std::atomic<int> conversions{0};
 bool directoryChosen = false;
 QString directory;
 
-// The file a formula is kept in between runs: named for the formula and for this MathJax
-// build, so a new build never shows what an old one drew.
-QString cacheFile(const QString &tex) {
+// The file a formula is kept in between runs: named for the formula, its font and this
+// MathJax build, so a new build never shows what an old one drew.
+QString cacheFile(const QString &key) {
     QMutexLocker lock(&cacheMutex);
     if (!directoryChosen) {
         directory = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/formulas";
@@ -129,37 +150,47 @@ QString cacheFile(const QString &tex) {
     }
     if (directory.isEmpty())
         return {};
-    const QByteArray key = QByteArray(HYPE_MATHJAX_SHA1) + '\n' + tex.toUtf8();
-    return directory + '/' + QCryptographicHash::hash(key, QCryptographicHash::Sha1).toHex() + ".svg";
+    const QByteArray named = QByteArray(HYPE_MATHJAX_SHA1) + '\n' + key.toUtf8();
+    return directory + '/' + QCryptographicHash::hash(named, QCryptographicHash::Sha1).toHex() + ".svg";
 }
-void remember(const QString &tex, const Converted &converted) {
+// Hype writes each file whole, but a file damaged later, even one that still starts like an
+// SVG, is drawn again instead of hiding the formula.
+bool wholeSvg(const QString &svg) {
+    QXmlStreamReader xml(svg);
+    while (!xml.atEnd())
+        xml.readNext();
+    return svg.startsWith("<svg") && !xml.hasError();
+}
+void remember(const QString &key, const QString &tex, const Converted &converted) {
     QMutexLocker lock(&cacheMutex);
-    memory.insert(tex, new Converted(converted),
-                  qMax(1, int((tex.size() + converted.svg.size() + converted.error.size()) * 2)));
+    memory.insert(key, new Converted(converted),
+                  qMax(1, int((key.size() + converted.svg.size() + converted.error.size()) * 2)));
+    mistakes.insert(tex, converted.error);
 }
 }
 
-QString texToSvg(const QString &tex, QString *error) {
+QString texToSvg(const QString &tex, QString *error, const QString &font) {
+    const QString key = font + '\n' + tex;
     {
         QMutexLocker lock(&cacheMutex);
-        if (const auto hit = memory.object(tex)) {
+        if (const auto hit = memory.object(key)) {
             *error = hit->error;
             return hit->svg;
         }
     }
-    const QString path = cacheFile(tex);
+    const QString path = cacheFile(key);
     if (!path.isEmpty()) {
         QFile file(path);
         if (file.open(QIODevice::ReadOnly)) {
             const QString svg = QString::fromUtf8(file.readAll());
-            if (svg.startsWith("<svg")) {
-                remember(tex, {svg, {}});
+            if (wholeSvg(svg)) {
+                remember(key, tex, {svg, {}});
                 error->clear();
                 return svg;
             }
         }
     }
-    const Converted converted = MathJax::instance().convert(tex);
+    const Converted converted = MathJax::instance().convert(tex, font);
     ++conversions;
     // Mistakes stay in memory only: they are fixed as soon as they're made.
     if (converted.error.isEmpty() && !path.isEmpty() && QDir().mkpath(QFileInfo(path).path())) {
@@ -169,9 +200,19 @@ QString texToSvg(const QString &tex, QString *error) {
             file.commit();
         }
     }
-    remember(tex, converted);
+    remember(key, tex, converted);
     *error = converted.error;
     return converted.svg;
+}
+QString texError(const QString &tex) {
+    {
+        QMutexLocker lock(&cacheMutex);
+        if (const auto found = mistakes.constFind(tex); found != mistakes.constEnd())
+            return *found;
+    }
+    QString error;
+    texToSvg(tex, &error);
+    return error;
 }
 void prepareTex() { MathJax::instance().prepare(); }
 void setTexCacheDirectory(const QString &chosen) {
@@ -182,5 +223,8 @@ void setTexCacheDirectory(const QString &chosen) {
 void clearTexMemoryCache() {
     QMutexLocker lock(&cacheMutex);
     memory.clear();
+    mistakes.clear();
 }
 int texConversions() { return conversions.load(); }
+
+#include "tex.moc"

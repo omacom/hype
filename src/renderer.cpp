@@ -167,6 +167,8 @@ QString withMedia(const QString &source, const QString &reference) {
         updated += "\n" + reference + "\n";
     return updated;
 }
+static bool takeFence(QString &text, const QString &language, QString *body);
+static bool takeDisplayMath(QString &text, QString *body, QString *error);
 QString withReplacedMedia(const QString &source, const QString &file) {
     // A new logo keeps the old one's corner and size; other layouts start fresh.
     const auto current = parseMedia(source, {});
@@ -174,7 +176,11 @@ QString withReplacedMedia(const QString &source, const QString &file) {
         current.placed() && !isVideoFile(file)
             ? QString("position=%1 size=%2%").arg(current.position, QString::number(current.size))
             : QString();
-    return withMedia(source, "![" + flags + "](<" + file + ">)");
+    // A new picture takes a formula's place, as it takes a picture's.
+    QString kept = source, tex, error;
+    if (current.math && !takeFence(kept, "math", &tex))
+        takeDisplayMath(kept, &tex, &error);
+    return withMedia(kept, "![" + flags + "](<" + file + ">)");
 }
 QString withMediaDirectives(const QString &source, const QStringList &remove,
                             const QStringList &add) {
@@ -468,9 +474,9 @@ Media parseMedia(const QString &source, const QString &base) {
     int mathBlocks = takeFence(result.text, "math", &tex) ||
                      takeDisplayMath(result.text, &tex, &mathError);
     if (mathBlocks) {
-        QString remaining = result.text, extra, ignored;
+        QString remaining = result.text, extra;
         mathBlocks += takeFence(remaining, "math", &extra) ||
-                      takeDisplayMath(remaining, &extra, &ignored);
+                      takeDisplayMath(remaining, &extra, &mathError);
         if (!result.svgBlocks) {
             result.math = true;
             result.tex = tex;
@@ -545,9 +551,7 @@ QStringList slideProblems(const QString &source, const QString &base) {
     if (!media.error.isEmpty())
         errors << media.error;
     if (media.math) {
-        QString error;
-        texToSvg(media.tex, &error);
-        if (!error.isEmpty())
+        if (const QString error = texError(media.tex); !error.isEmpty())
             errors << "TeX: " + error;
     } else if (media.svgBlocks) {
         if (const QString problem = svgProblem(media.svg); !problem.isEmpty())
@@ -900,10 +904,13 @@ void paintSlide(QPainter *p, const QRectF &target, const QString &source, const 
         p->fillRect(QRectF(0, 0, 1920, 1080), QColor(palette["background"].toString()));
     auto media = parseMedia(source, base);
     QString text = media.text.trimmed();
+    // Drawn before the check, which then finds a formula's mistake without MathJax.
+    QString error;
+    const QString drawing =
+        media.math ? texToSvg(media.tex, &error, palette.value("font", "JetBrains Mono").toString())
+                   : media.svg;
     auto problems = slideProblems(source, base);
     QRectF area(130, 90, 1660, 900);
-    QString error;
-    const QString drawing = media.math ? texToSvg(media.tex, &error) : media.svg;
     if (!drawing.isEmpty() && media.file.isEmpty()) {
         // Like a video, a drawing under a headline leaves the headline a band at the top.
         const QRectF rect =

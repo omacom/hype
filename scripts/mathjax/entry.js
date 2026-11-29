@@ -1,5 +1,5 @@
-// TeX in, SVG out, with no DOM: QJSEngine calls hypeMath.hypeTexToSvg(tex). QJSEngine has no
-// globalThis, so the bundle's --global-name makes hypeMath a top-level var.
+// TeX in, SVG out, with no DOM: QJSEngine calls hypeMath.hypeTexToSvg(tex, font). QJSEngine
+// has no globalThis, so the bundle's --global-name makes hypeMath a top-level var.
 import {mathjax} from 'mathjax-full/js/mathjax.js';
 import {TeX} from 'mathjax-full/js/input/tex.js';
 import {SVG} from 'mathjax-full/js/output/svg.js';
@@ -16,15 +16,30 @@ import 'mathjax-full/js/input/tex/mathtools/MathtoolsConfiguration.js';
 
 const adaptor = liteAdaptor();
 RegisterHTMLHandler(adaptor);
-const tex = new TeX({
-  packages: ['base', 'ams', 'newcommand', 'boldsymbol', 'braket', 'cancel', 'color', 'mathtools'],
-  // Throw instead of drawing the error in red, so `hype check` can name it.
-  formatError(jax, error) { throw error; },
+const output = new SVG({fontCache: 'none'});
+// A TeX parser keeps what a formula defines (\newcommand, \definecolor, \label), so each
+// formula gets a new one: the order Hype draws slides in, and its cache, can't change the math.
+const newDocument = () => mathjax.document('', {
+  InputJax: new TeX({
+    packages: ['base', 'ams', 'newcommand', 'boldsymbol', 'braket', 'cancel', 'color', 'mathtools'],
+    // Throw instead of drawing the error in red, so `hype check` can name it.
+    formatError(jax, error) { throw error; },
+  }),
+  OutputJax: output,
 });
-const document = mathjax.document('', {InputJax: tex, OutputJax: new SVG({fontCache: 'none'})});
+// MathJax measures \text with a browser. Without one, Hype's hypeFonts.width gives it in ems.
+adaptor.nodeSize = node => {
+  const style = adaptor.getAttribute(node, 'style') || '';
+  const family = (style.match(/font-family:\s*([^;]*)/) || [])[1] || output.options.mtextFont;
+  const em = hypeFonts.width(adaptor.textContent(node), family.trim(),
+                             /font-weight:\s*bold/.test(style), /font-style:\s*italic/.test(style));
+  return [em * parseFloat(adaptor.getAttribute(node, 'font-size')) / 1000, 0];
+};
 
 // Returns {svg} or {error}: MathJax's TexError isn't an Error, so C++ couldn't tell a throw apart.
-export function hypeTexToSvg(source) {
+// \text is set in font, the slide's font, as SVG text; the math keeps MathJax's TeX font.
+export function hypeTexToSvg(source, font) {
+  output.options.mtextFont = font;
   try {
     return {svg: toSvg(source)};
   } catch (error) {
@@ -33,7 +48,7 @@ export function hypeTexToSvg(source) {
 }
 
 function toSvg(source) {
-  let svg = adaptor.innerHTML(document.convert(source, {display: true}));
+  let svg = adaptor.innerHTML(newDocument().convert(source, {display: true}));
   // The size comes from the viewBox; ex units and inline styles mean nothing to Qt.
   svg = svg.replace(/^<svg([^>]*)>/, (m, attributes) =>
     '<svg' + attributes.replace(/\s(width|height|style)="[^"]*"/g, '') + '>');
