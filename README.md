@@ -66,7 +66,7 @@ end
 ```
 ````
 
-Headlines are big by default. Quotes, lists, tables, and inline `code` work too. Ordinary line breaks stay visible on the slide. Code blocks fit the slide and use syntax highlighting when you specify a language, such as `ruby`, `rust`, `javascript`, `bash`, or `json`.
+Headlines are big by default. Quotes, lists, tables, and inline `code` work too. Ordinary line breaks stay visible on the slide. Code blocks fit the slide. Add a language to the opening fence for theme-colored highlighting, such as `js`, `ts`, `jsx` (React), `tsx`, `diff`, `bash`, `html`, `css`, `http`, `json`, `yaml`, `python`, `ruby`, or `rust`. Use `text` for plain text.
 
 Tables use GitHub's pipe syntax. Colons in the line under the header align a column: `:---` left, `:---:` center, `---:` right. Extra spaces around a cell's text pad it, so `|  100,000 |` keeps its leading space.
 
@@ -245,14 +245,14 @@ The mouse wheel over the sidebar selects the previous or next slide. Home/End ju
 
 ## Run from source
 
-To build Hype yourself, install a C++17 compiler, CMake, Qt 6.9 or newer, FFmpeg, and GNU source-highlight; see [the package definition in omarchy-pkgs](https://github.com/omacom/omarchy-pkgs/blob/master/pkgbuilds/hype/PKGBUILD) for dependencies. Then:
+To build Hype yourself, install a C++17 compiler, CMake, Qt 6.9 or newer, FFmpeg, and KDE Frameworks 6 Syntax Highlighting (`syntax-highlighting` on Arch). Use a KDE package built for your Qt version. See [the package definition in omarchy-pkgs](https://github.com/omacom/omarchy-pkgs/blob/master/pkgbuilds/hype/PKGBUILD) for other dependencies.
 
 ```sh
 ./bin/build
 ./build/hype open examples/welcome.md
 ```
 
-The build uses a Qt toolchain from Qt's installer under `build/qt/` when present, newest first, then the system Qt, and checks for Qt 6.9 or newer before compiling. Set `CMAKE_PREFIX_PATH=/path/to/Qt/6.9.0/gcc_64` to select a different toolchain, and delete `build/CMakeCache.txt` when switching, since CMake remembers the Qt it found.
+The build uses a Qt toolchain from Qt's installer under `build/qt/` when present, newest first, then the system Qt. The KDE Syntax Highlighting package can raise the minimum Qt version. For example, KDE Frameworks 6.31 requires Qt 6.10 or later. Set `CMAKE_PREFIX_PATH` to the matching Qt and KDE installation prefixes to select another toolchain. Delete `build/CMakeCache.txt` when switching so CMake discovers it again.
 
 For a launcher entry that rebuilds this checkout when opened, run `./bin/install-dev` and choose **Hype (Development)**.
 

@@ -68,6 +68,9 @@ puts "Code is highlighted when you name the language"
   More than one space beside a cell's text pads it.
 - `<!-- comments -->` are hidden from the slide; use them for speaker notes.
 - A `---` inside a code fence does not split the slide.
+- Name the language after the opening fence for highlighting. Common labels
+  include `js`, `ts`, `jsx`, `tsx`, `diff`, `bash`, `html`, `css`, `http`,
+  `json`, and `yaml`. Use `text` for a plain block.
 
 ## Images and video
 
