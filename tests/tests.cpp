@@ -2778,8 +2778,21 @@ static void write(const QString &path, const QString &content) {
         QCOMPARE(d.selected(), 1);
         QTest::keyClick(window, Qt::Key_PageUp);
         QCOMPARE(d.selected(), 0);
+        // B and . (the blank-screen key on presentation remotes) black out the show; any slide change restores it.
+        QVERIFY(!window->property("blanked").toBool());
+        QTest::keyClick(window, Qt::Key_B);
+        QVERIFY(window->property("blanked").toBool());
+        QTest::keyClick(window, Qt::Key_B);
+        QVERIFY(!window->property("blanked").toBool());
+        QTest::keyClick(window, Qt::Key_Period);
+        QVERIFY(window->property("blanked").toBool());
+        QTest::keyClick(window, Qt::Key_PageDown);
+        QCOMPARE(d.selected(), 1);
+        QVERIFY(!window->property("blanked").toBool());
+        QTest::keyClick(window, Qt::Key_PageUp);
         QVERIFY(QMetaObject::invokeMethod(window, "togglePresent"));
         QVERIFY(!window->property("presenting").toBool());
+        QVERIFY(!window->property("blanked").toBool());
         QTest::qWait(100);
         auto point = list->mapToScene(QPointF(100, 70));
         auto wheel = [&](int angle, int pixels = 0) {
