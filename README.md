@@ -252,7 +252,7 @@ To build Hype yourself, install a C++17 compiler, CMake, Qt 6.9 or newer, FFmpeg
 ./build/hype open examples/welcome.md
 ```
 
-The build uses a Qt toolchain from Qt's installer under `build/qt/` when present, newest first, then the system Qt, and checks for Qt 6.9 or newer before compiling. Set `CMAKE_PREFIX_PATH=/path/to/Qt/6.9.0/gcc_64` to select a different toolchain, and delete `build/CMakeCache.txt` when switching, since CMake remembers the Qt it found.
+The build uses a Qt toolchain from Qt's installer under `build/qt/` when present, newest first, then the system Qt. The KDE Syntax Highlighting package can raise the minimum Qt version. For example, KDE Frameworks 6.31 requires Qt 6.10 or later. Set `CMAKE_PREFIX_PATH` to the matching Qt and KDE installation prefixes to select another toolchain. Delete `build/CMakeCache.txt` when switching so CMake discovers it again.
 
 For a launcher entry that rebuilds this checkout when opened, run `./bin/install-dev` and choose **Hype (Development)**.
 

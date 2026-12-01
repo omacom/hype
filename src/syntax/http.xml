@@ -3,12 +3,34 @@
 <language name="HTTP" version="1" kateversion="5.79" section="Other" extensions="*.http" mimetype="message/http" license="MIT">
   <highlighting>
     <contexts>
-      <context name="Message" attribute="Normal Text">
+      <context name="Start" attribute="Normal Text">
+        <RegExpr String="\S" lookAhead="true" context="Message"/>
+      </context>
+      <context name="Message" attribute="Normal Text" lineEmptyContext="Undeclared Body">
         <RegExpr String="(?:GET|HEAD|POST|PUT|DELETE|CONNECT|OPTIONS|TRACE|PATCH)(?=\s)" firstNonSpace="true" attribute="Method" context="Request Target"/>
         <RegExpr String="HTTP/[0-9]+(?:\.[0-9]+)?(?=\s)" firstNonSpace="true" attribute="Version" context="Status"/>
-        <RegExpr String="[A-Za-z0-9-]+(?=:)" firstNonSpace="true" attribute="Header"/>
+        <RegExpr String="Content-Type(?=:\s*application/(?:[a-z0-9.+-]+\+)?json\s*(?:;|$))" insensitive="true"
+                 firstNonSpace="true" attribute="Header" context="JSON Content Type"/>
+        <RegExpr String="Content-Type(?=:)" insensitive="true" firstNonSpace="true" attribute="Header" context="Other Content Type"/>
+        <IncludeRules context="Headers"/>
         <AnyChar String="{[" firstNonSpace="true" lookAhead="true" context="JSON Body"/>
       </context>
+      <context name="Headers" attribute="Normal Text">
+        <RegExpr String="[A-Za-z0-9!#$%&amp;'*+.^_`|~-]+(?=:)" firstNonSpace="true" attribute="Header"/>
+      </context>
+      <context name="JSON Content Type" attribute="Normal Text" lineEndContext="#pop!JSON Headers"/>
+      <context name="JSON Headers" attribute="Normal Text" lineEmptyContext="#pop!JSON Body">
+        <IncludeRules context="Headers"/>
+        <AnyChar String="{[" firstNonSpace="true" lookAhead="true" context="#pop!JSON Body"/>
+      </context>
+      <context name="Other Content Type" attribute="Normal Text" lineEndContext="#pop!Other Headers"/>
+      <context name="Other Headers" attribute="Normal Text" lineEmptyContext="#pop!Plain Body">
+        <IncludeRules context="Headers"/>
+      </context>
+      <context name="Undeclared Body" attribute="Normal Text">
+        <AnyChar String="{[" firstNonSpace="true" lookAhead="true" context="#pop!JSON Body"/>
+      </context>
+      <context name="Plain Body" attribute="Normal Text"/>
       <context name="Request Target" attribute="Normal Text" lineEndContext="#pop">
         <RegExpr String="\S+" attribute="Target" context="#pop!Request Version"/>
       </context>
@@ -16,10 +38,11 @@
         <RegExpr String="HTTP/[0-9]+(?:\.[0-9]+)?" attribute="Version"/>
       </context>
       <context name="Status" attribute="Normal Text" lineEndContext="#pop">
-        <RegExpr String="[0-9]{3}\b" attribute="Status" context="#pop!Status Text"/>
+        <RegExpr String="[0-9]{3}\b" attribute="Status" context="#pop"/>
       </context>
-      <context name="Status Text" attribute="Normal Text" lineEndContext="#pop"/>
       <context name="JSON Body" attribute="Normal Text">
+        <RegExpr String="(?:HTTP/[0-9]+(?:\.[0-9]+)?\s+[0-9]{3}(?:\s|$)|(?:GET|HEAD|POST|PUT|DELETE|CONNECT|OPTIONS|TRACE|PATCH)\s+\S+(?:\s+HTTP/[0-9]+(?:\.[0-9]+)?)?\s*$)"
+                 firstNonSpace="true" lookAhead="true" context="#pop"/>
         <IncludeRules context="##JSON"/>
       </context>
     </contexts>

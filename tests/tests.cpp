@@ -4406,10 +4406,16 @@ static void write(const QString &path, const QString &content) {
                                 << QVariantMap{{"-if", "red"}, {"+if", "green"}};
         QTest::newRow("full-diff") << QString("diff") << QString("--- a.js\n+++ b.js\n@@ -1 +1 @@\n-old\n+new")
                                    << QVariantMap{{"@@", "cyan"}, {"-old", "red"}, {"+new", "green"}};
+        QTest::newRow("diff-leading-signs") << QString("diff")
+            << QString("--- a.js\n+++ b.js\n@@ -1,2 +1,2 @@\n---count\n--- count\n+++count\n+++ count\n--- a/next.js\n+++ b/next.js")
+            << QVariantMap{{"---count", "red"}, {"--- count", "red"}, {"+++count", "green"},
+                           {"+++ count", "green"}, {"--- a/next", "cyan"}, {"+++ b/next", "cyan"}};
 
-        for (const char *label : {"bash", "sh", "shell", "shellscript"})
+        for (const char *label : {"bash", "sh", "shell", "shellscript", "pkgbuild", "ksh"})
             QTest::newRow(label) << QString(label) << QString("if [[ -n \"$HOME\" ]]; then\n  printf \"hello\"\nfi")
                                 << QVariantMap{{"if", "magenta"}, {"HOME", "red"}, {"hello", "green"}};
+        QTest::newRow("prolog-alias") << QString("pl") << QString("ready :- true.")
+                                      << QVariantMap{{"true", "magenta"}};
 
         QTest::newRow("html") << QString("html") << QString("<button type=\"button\">Run</button>")
                               << QVariantMap{{"button", "magenta"}, {"type", "yellow"}, {"\"button\"", "green"}};
@@ -4419,6 +4425,20 @@ static void write(const QString &path, const QString &content) {
                                              {"module", "yellow"}, {"account", "green"}};
         QTest::newRow("http-response") << QString("http") << QString("HTTP/1.1 200 OK\n\n[\"hello\"]")
                                        << QVariantMap{{"HTTP/", "cyan"}, {"200", "red"}, {"hello", "green"}};
+        QTest::newRow("http-leading-blank") << QString("http") << QString("\nGET /api/forms")
+                                           << QVariantMap{{"GET", "magenta"}, {"/api/forms", "green"}};
+        QTest::newRow("http-exchange") << QString("http")
+            << QString("POST /api/forms\nContent-Type: application/json\n\n{\"draft\": true}\n\n"
+                       "HTTP/1.1 201 Created\nX_Request_ID: demo\n\n{\"status\": \"created\"}\n\n"
+                       "GET /api/forms/1 HTTP/1.1")
+            << QVariantMap{{"POST", "magenta"}, {"draft", "yellow"}, {"201", "red"},
+                           {"X_Request_ID", "yellow"}, {"created", "green"}, {"GET", "magenta"}};
+        QTest::newRow("http-json-scalar") << QString("http")
+            << QString("HTTP/1.1 200 OK\nContent-Type: application/problem+json; charset=utf-8\n\nfalse")
+            << QVariantMap{{"Content-Type", "yellow"}, {"false", "magenta"}};
+        QTest::newRow("http-plain-body") << QString("http")
+            << QString("HTTP/1.1 200 OK\nContent-Type: text/plain\nX_Trace_Id: 123\n\nNote: quoted strings\n[\"literal\"]")
+            << QVariantMap{{"X_Trace_Id", "yellow"}, {"Note", "foreground"}, {"literal", "foreground"}};
         QTest::newRow("yaml") << QString("yml") << QString("name: \"Hype\"")
                               << QVariantMap{{"name", "accent"}, {"Hype", "green"}};
         for (const char *label : {"text", "not-a-language", ""})
@@ -4445,6 +4465,37 @@ static void write(const QString &path, const QString &content) {
             cursor.movePosition(QTextCursor::NextCharacter, QTextCursor::KeepAnchor);
             QCOMPARE(cursor.charFormat().foreground().color(), QColor(deck.palette()[it.value().toString()].toString()));
         }
+    }
+    void adjacentHttpFencesKeepTheirOwnState() {
+        Deck deck;
+        QTextDocument doc;
+        const QString markdown = "```http\nPOST /one\n{\"status\": \"ok\"}\n```\n\n"
+                                 "```http\nGET /two HTTP/1.1\n```";
+        layoutSlideText(doc, markdown, deck.palette(), 50, 1660, false, true);
+        const QString original = doc.toRawText();
+        QCOMPARE(original, QString("POST /one\u2029{\"status\": \"ok\"}\u2029GET /two HTTP/1.1"));
+        highlightCode(doc, deck.palette());
+        for (const QString &method : {QString("POST"), QString("GET")}) {
+            const int offset = original.indexOf(method);
+            const QTextBlock line = doc.findBlock(offset);
+            QCOMPARE(line.blockFormat().stringProperty(QTextFormat::BlockCodeLanguage), QString("http"));
+            QTextCursor cursor(&doc);
+            cursor.setPosition(offset);
+            cursor.movePosition(QTextCursor::NextCharacter, QTextCursor::KeepAnchor);
+            QCOMPARE(cursor.charFormat().foreground().color(), QColor(deck.palette()["magenta"].toString()));
+        }
+    }
+    void literalFencesInHtmlKeepTheirText() {
+        Deck deck;
+        QTextDocument doc;
+        const QString markdown = "<pre>\n```js\nlet a = 1\n```\n</pre>";
+        QString baseline = markdown;
+        baseline.insert(baseline.indexOf('\n'), "  ");
+        QTextDocument original;
+        original.setMarkdown(baseline, QTextDocument::MarkdownDialectGitHub);
+        QVERIFY(original.toRawText().contains("```js"));
+        layoutSlideText(doc, markdown, deck.palette(), 50, 1660, false, true);
+        QCOMPARE(doc.toRawText(), original.toRawText());
     }
     void tablesKeepColumnAlignmentAndRules() {
         Deck deck;

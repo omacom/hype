@@ -28,8 +28,7 @@ class ShutdownTests(unittest.TestCase):
             videos.mkdir()
             (videos / 'demo.mp4').write_bytes(b'Fake video for the poster generator')
             deck = root / 'presentation.md'
-            deck.write_text('\n---\n'.join(
-                ['# First slide\n', '# Video\n\n![](demo.mp4)\n']))
+            deck.write_text('# First slide\n\n---\n\n# Video\n\n![](demo.mp4)\n')
             env = dict(os.environ, PATH=str(tools) + os.pathsep + os.environ['PATH'],
                        QT_QPA_PLATFORM='offscreen', QT_QPA_PLATFORMTHEME='generic',
                        QT_QUICK_BACKEND='software', QT_STYLE_OVERRIDE='Fusion',
