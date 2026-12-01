@@ -4433,6 +4433,14 @@ static void write(const QString &path, const QString &content) {
                        "GET /api/forms/1 HTTP/1.1")
             << QVariantMap{{"POST", "magenta"}, {"draft", "yellow"}, {"201", "red"},
                            {"X_Request_ID", "yellow"}, {"created", "green"}, {"GET", "magenta"}};
+        QTest::newRow("http-bodyless-exchange") << QString("http")
+            << QString("GET /one HTTP/1.1\n\nHTTP/1.1 204 No Content")
+            << QVariantMap{{"GET", "magenta"}, {"204", "red"}};
+        QTest::newRow("http-plain-exchange") << QString("http")
+            << QString("POST /one HTTP/1.1\nContent-Type: text/plain\n\nGET started\n\n"
+                       "HTTP/1.1 200 OK\nLocation: /one\n\nGET /two HTTP/1.1")
+            << QVariantMap{{"GET started", "foreground"}, {"200", "red"},
+                           {"Location", "yellow"}, {"/two", "green"}};
         QTest::newRow("http-json-scalar") << QString("http")
             << QString("HTTP/1.1 200 OK\nContent-Type: application/problem+json; charset=utf-8\n\nfalse")
             << QVariantMap{{"Content-Type", "yellow"}, {"false", "magenta"}};
