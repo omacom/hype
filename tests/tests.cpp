@@ -4379,6 +4379,73 @@ static void write(const QString &path, const QString &content) {
         highlightCode(plain, palette);
         QCOMPARE(plain.toPlainText(), original);
     }
+    void commonSyntaxColors_data() {
+        QTest::addColumn<QString>("language");
+        QTest::addColumn<QString>("code");
+        QTest::addColumn<QVariantMap>("tokens");
+
+        const QString javascript = "let label = `café\u00a0${name}`;\nconst load = async () => await fetch(url);";
+        for (const char *label : {"js", "JavaScript", "mjs", "cjs"})
+            QTest::newRow(label) << QString(label) << javascript
+                                << QVariantMap{{"let", "magenta"}, {"café", "green"}, {"await", "magenta"}};
+
+        for (const char *label : {"ts", "TypeScript", "mts", "cts"})
+            QTest::newRow(label) << QString(label) << QString("interface User { name: string }")
+                                << QVariantMap{{"interface", "magenta"}, {"string", "yellow"}};
+
+        const QString button = "<button onClick={handleClick}>\n  <Icon icon=\"tick\" />\n</button>";
+        for (const char *label : {"jsx", "react", "javascriptreact"})
+            QTest::newRow(label) << QString(label) << button
+                                << QVariantMap{{"<button", "magenta"}, {"<Icon", "accent"}, {"onClick", "yellow"}};
+        QTest::newRow("tsx") << QString("tsx")
+                             << QString("const Button = (label: string) => <Icon icon={label} />;")
+                             << QVariantMap{{"string", "yellow"}, {"<Icon", "accent"}};
+
+        for (const char *label : {"diff", "patch"})
+            QTest::newRow(label) << QString(label) << QString("-if (event.target) {\n+if (event.currentTarget) {")
+                                << QVariantMap{{"-if", "red"}, {"+if", "green"}};
+        QTest::newRow("full-diff") << QString("diff") << QString("--- a.js\n+++ b.js\n@@ -1 +1 @@\n-old\n+new")
+                                   << QVariantMap{{"@@", "cyan"}, {"-old", "red"}, {"+new", "green"}};
+
+        for (const char *label : {"bash", "sh", "shell", "shellscript"})
+            QTest::newRow(label) << QString(label) << QString("if [[ -n \"$HOME\" ]]; then\n  printf \"hello\"\nfi")
+                                << QVariantMap{{"if", "magenta"}, {"HOME", "red"}, {"hello", "green"}};
+
+        QTest::newRow("html") << QString("html") << QString("<button type=\"button\">Run</button>")
+                              << QVariantMap{{"button", "magenta"}, {"type", "yellow"}, {"\"button\"", "green"}};
+        QTest::newRow("http") << QString("http")
+                              << QString("POST /api/forms\nContent-Type: application/json\n\n{\"module\": \"account\"}")
+                              << QVariantMap{{"POST", "magenta"}, {"/api/forms", "green"}, {"Content-Type", "yellow"},
+                                             {"module", "yellow"}, {"account", "green"}};
+        QTest::newRow("http-response") << QString("http") << QString("HTTP/1.1 200 OK\n\n[\"hello\"]")
+                                       << QVariantMap{{"HTTP/", "cyan"}, {"200", "red"}, {"hello", "green"}};
+        QTest::newRow("yaml") << QString("yml") << QString("name: \"Hype\"")
+                              << QVariantMap{{"name", "accent"}, {"Hype", "green"}};
+        for (const char *label : {"text", "not-a-language", ""})
+            QTest::newRow(label[0] ? label : "unlabelled") << QString(label) << QString("const a = 42")
+                                                          << QVariantMap{{"const", "foreground"}, {"42", "foreground"}};
+    }
+    void commonSyntaxColors() {
+        QFETCH(QString, language);
+        QFETCH(QString, code);
+        QFETCH(QVariantMap, tokens);
+        Deck deck;
+        QTextDocument doc;
+        layoutSlideText(doc, "```" + language + '\n' + code + "\n```", deck.palette(), 50, 1660, false, true);
+        const QString original = doc.toRawText();
+        const QSizeF size = doc.size();
+        highlightCode(doc, deck.palette());
+        QCOMPARE(doc.toRawText(), original);
+        QCOMPARE(doc.size(), size);
+        for (auto it = tokens.cbegin(); it != tokens.cend(); ++it) {
+            const int offset = original.indexOf(it.key());
+            QVERIFY2(offset >= 0, qPrintable(it.key()));
+            QTextCursor cursor(&doc);
+            cursor.setPosition(offset);
+            cursor.movePosition(QTextCursor::NextCharacter, QTextCursor::KeepAnchor);
+            QCOMPARE(cursor.charFormat().foreground().color(), QColor(deck.palette()[it.value().toString()].toString()));
+        }
+    }
     void tablesKeepColumnAlignmentAndRules() {
         Deck deck;
         QTextDocument doc;

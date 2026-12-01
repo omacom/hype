@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE language>
+<language name="HTTP" version="1" kateversion="5.79" section="Other" extensions="*.http" mimetype="message/http" license="MIT">
+  <highlighting>
+    <contexts>
+      <context name="Message" attribute="Normal Text">
+        <RegExpr String="(?:GET|HEAD|POST|PUT|DELETE|CONNECT|OPTIONS|TRACE|PATCH)(?=\s)" firstNonSpace="true" attribute="Method" context="Request Target"/>
+        <RegExpr String="HTTP/[0-9]+(?:\.[0-9]+)?(?=\s)" firstNonSpace="true" attribute="Version" context="Status"/>
+        <RegExpr String="[A-Za-z0-9-]+(?=:)" firstNonSpace="true" attribute="Header"/>
+        <AnyChar String="{[" firstNonSpace="true" lookAhead="true" context="JSON Body"/>
+      </context>
+      <context name="Request Target" attribute="Normal Text" lineEndContext="#pop">
+        <RegExpr String="\S+" attribute="Target" context="#pop!Request Version"/>
+      </context>
+      <context name="Request Version" attribute="Normal Text" lineEndContext="#pop">
+        <RegExpr String="HTTP/[0-9]+(?:\.[0-9]+)?" attribute="Version"/>
+      </context>
+      <context name="Status" attribute="Normal Text" lineEndContext="#pop">
+        <RegExpr String="[0-9]{3}\b" attribute="Status" context="#pop!Status Text"/>
+      </context>
+      <context name="Status Text" attribute="Normal Text" lineEndContext="#pop"/>
+      <context name="JSON Body" attribute="Normal Text">
+        <IncludeRules context="##JSON"/>
+      </context>
+    </contexts>
+    <itemDatas>
+      <itemData name="Normal Text" defStyleNum="dsNormal"/>
+      <itemData name="Method" defStyleNum="dsKeyword"/>
+      <itemData name="Target" defStyleNum="dsString"/>
+      <itemData name="Version" defStyleNum="dsPreprocessor"/>
+      <itemData name="Status" defStyleNum="dsDecVal"/>
+      <itemData name="Header" defStyleNum="dsAttribute"/>
+    </itemDatas>
+  </highlighting>
+</language>

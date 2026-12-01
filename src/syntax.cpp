@@ -1,107 +1,116 @@
 #include "syntax.h"
-#include <QCache>
-#include <QMutex>
-#include <QProcess>
-#include <QRegularExpression>
-#include <QSet>
+#include <KSyntaxHighlighting/AbstractHighlighter>
+#include <KSyntaxHighlighting/Definition>
+#include <KSyntaxHighlighting/Format>
+#include <KSyntaxHighlighting/Repository>
+#include <KSyntaxHighlighting/State>
+#include <KSyntaxHighlighting/Theme>
+#include <QColor>
+#include <QHash>
 #include <QTextBlock>
 #include <QTextCursor>
-#include <QWaitCondition>
 
-static QString highlightedHtml(const QString &source, QString language) {
-    language = language.toLower().section(' ', 0, 0);
-    static const QMap<QString, QString> aliases{
-        {"shell", "sh"}, {"shellscript", "sh"}, {"c++", "cpp"}, {"yml", "yaml"},
-        {"rust", "rs"}};
-    language = aliases.value(language, language);
-    static const QRegularExpression validLanguage("^[a-z0-9+#_-]+$");
-    if (!validLanguage.match(language).hasMatch())
-        return {};
-    static QCache<QString, QString> cache(4 * 1024 * 1024);
-    static QMutex mutex;
-    static QWaitCondition ready;
-    static QSet<QString> pending;
-    const QString key = language + '\n' + source;
-    {
-        QMutexLocker lock(&mutex);
-        while (pending.contains(key))
-            ready.wait(&mutex);
-        if (auto html = cache.object(key))
-            return *html;
-        pending.insert(key);
+namespace {
+using namespace KSyntaxHighlighting;
+
+Definition definitionFor(const QString &language) {
+    // Definitions load their rules lazily. Keep each render thread's repository independent.
+    static thread_local Repository repository;
+    static const QHash<QString, QString> aliases{
+        {"sh", "Bash"}, {"shell", "Bash"}, {"shellscript", "Bash"},
+        {"react", "JSX"}, {"javascriptreact", "JSX"}, {"typescriptreact", "TSX"},
+        {"patch", "Diff"}, {"md", "Markdown"}, {"yml", "YAML"},
+        {"plain", "None"}, {"plaintext", "None"}, {"text", "None"}, {"txt", "None"}};
+    const QString name = aliases.value(language.toLower(), language);
+    auto definition = repository.definitionForName(name);
+    if (!definition.isValid())
+        definition = repository.definitionForFileName("snippet." + name.toLower());
+    return definition;
+}
+
+QString colorRole(const Format &format, bool diff) {
+    if (diff) {
+        const QString name = format.name();
+        if (name == "Added line" || name == "Changed line (new)")
+            return "green";
+        if (name == "Removed line" || name == "Changed line (old)")
+            return "red";
+        if (name == "Header" || name == "File")
+            return "cyan";
     }
-    QProcess process;
-    process.start("source-highlight", {"--src-lang=" + language, "--out-format=html-css"});
-    QString html;
-    if (process.waitForStarted(1000)) {
-        process.write(source.toUtf8());
-        process.closeWriteChannel();
-        if (process.waitForFinished(3000) && process.exitStatus() == QProcess::NormalExit &&
-            process.exitCode() == 0)
-            html = QString::fromUtf8(process.readAllStandardOutput());
-        else {
-            process.kill();
-            process.waitForFinished();
+    if (format.textStyle() == Theme::Others && format.name() == "Attribute")
+        return "yellow";
+    static const QHash<Theme::TextStyle, QString> roles{
+        {Theme::Keyword, "magenta"},    {Theme::ControlFlow, "magenta"},   {Theme::Import, "magenta"},
+        {Theme::DataType, "yellow"},    {Theme::Attribute, "yellow"},      {Theme::BuiltIn, "yellow"},
+        {Theme::Function, "accent"},   {Theme::Variable, "red"},          {Theme::Constant, "red"},
+        {Theme::DecVal, "red"},         {Theme::BaseN, "red"},             {Theme::Float, "red"},
+        {Theme::String, "green"},       {Theme::VerbatimString, "green"},  {Theme::SpecialString, "green"},
+        {Theme::Char, "green"},         {Theme::SpecialChar, "cyan"},      {Theme::Operator, "cyan"},
+        {Theme::Preprocessor, "cyan"},  {Theme::Comment, "dark_foreground"},
+        {Theme::Documentation, "dark_foreground"}, {Theme::CommentVar, "dark_foreground"}};
+    return roles.value(format.textStyle());
+}
+
+class SlideHighlighter : public AbstractHighlighter {
+  public:
+    SlideHighlighter(QTextDocument &document, const QVariantMap &palette)
+        : m_cursor(&document), m_palette(palette) {}
+
+    void startFence(const QString &language) {
+        const Definition def = language.isEmpty() ? Definition{} : definitionFor(language);
+        setDefinition(def);
+        m_diff = def.name() == "Diff";
+        m_state = {};
+    }
+
+    void applyTo(const QTextBlock &block) {
+        if (definition().isValid()) {
+            m_start = block.position();
+            m_state = highlightLine(block.text(), m_state);
         }
     }
-    {
-        QMutexLocker lock(&mutex);
-        cache.insert(key, new QString(html), qMax(1, int((key.size() + html.size()) * 2)));
-        pending.remove(key);
-        ready.wakeAll();
+
+  protected:
+    void applyFormat(int offset, int length, const Format &format) override {
+        const QString role = colorRole(format, m_diff);
+        if (role.isEmpty() || length <= 0)
+            return;
+        const QColor color(m_palette.value(role, m_palette.value("foreground")).toString());
+        if (!color.isValid())
+            return;
+        QTextCharFormat properties;
+        properties.setForeground(color);
+        m_cursor.setPosition(m_start + offset);
+        m_cursor.setPosition(m_start + offset + length, QTextCursor::KeepAnchor);
+        m_cursor.mergeCharFormat(properties);
     }
-    return html;
+
+  private:
+    QTextCursor m_cursor;
+    const QVariantMap &m_palette;
+    State m_state;
+    int m_start = 0;
+    bool m_diff = false;
+};
 }
 
 void highlightCode(QTextDocument &document, const QVariantMap &palette) {
-    QString css;
-    const QMap<QString, QString> colors{
-        {"keyword", "magenta"},  {"type", "yellow"},     {"classname", "yellow"},
-        {"string", "green"},     {"regexp", "green"},    {"specialchar", "cyan"},
-        {"number", "red"},       {"function", "accent"}, {"preproc", "cyan"},
-        {"symbol", "cyan"},      {"variable", "red"},    {"comment", "dark_foreground"},
-        {"normal", "foreground"}};
-    for (auto it = colors.cbegin(); it != colors.cend(); ++it)
-        css +=
-            QString("span.%1 { color: %2; }")
-                .arg(it.key(), palette.value(it.value(), palette.value("foreground")).toString());
-    for (QTextBlock block = document.begin(); block.isValid();) {
-        const QString language = block.blockFormat().stringProperty(QTextFormat::BlockCodeLanguage);
-        if (language.isEmpty()) {
-            block = block.next();
-            continue;
+    SlideHighlighter highlighter(document, palette);
+    QTextCursor changes(&document);
+    changes.beginEditBlock();
+    QString language, fence;
+    for (QTextBlock block = document.begin(); block.isValid(); block = block.next()) {
+        const auto format = block.blockFormat();
+        const QString nextLanguage = format.stringProperty(QTextFormat::BlockCodeLanguage);
+        const QString nextFence = format.stringProperty(QTextFormat::BlockCodeFence);
+        if (nextLanguage != language || nextFence != fence) {
+            language = nextLanguage;
+            fence = nextFence;
+            highlighter.startFence(language);
         }
-        const int start = block.position();
-        QString source = block.text();
-        block = block.next();
-        while (block.isValid() &&
-               block.blockFormat().stringProperty(QTextFormat::BlockCodeLanguage) == language) {
-            source += '\n' + block.text();
-            block = block.next();
-        }
-        const QString html = highlightedHtml(source, language);
-        if (html.isEmpty())
-            continue;
-        QTextDocument highlighted;
-        highlighted.setDefaultStyleSheet(css);
-        highlighted.setHtml(html.trimmed());
-        // Refuse to apply offsets if the formatter changed whitespace or Unicode.
-        if (highlighted.toPlainText() != source && highlighted.toPlainText() != source + '\n')
-            continue;
-        for (auto b = highlighted.begin(); b.isValid(); b = b.next()) {
-            for (auto it = b.begin(); !it.atEnd(); ++it) {
-                const auto fragment = it.fragment();
-                if (!fragment.isValid() || fragment.position() >= source.size())
-                    continue;
-                QTextCursor cursor(&document);
-                cursor.setPosition(start + fragment.position());
-                cursor.setPosition(
-                    start + qMin(int(source.size()), fragment.position() + fragment.length()),
-                    QTextCursor::KeepAnchor);
-                QTextCharFormat format;
-                format.setForeground(fragment.charFormat().foreground());
-                cursor.mergeCharFormat(format);
-            }
-        }
+        if (!language.isEmpty())
+            highlighter.applyTo(block);
     }
+    changes.endEditBlock();
 }
