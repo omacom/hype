@@ -53,6 +53,8 @@ ApplicationWindow {
     property bool presenting: false
     // B or . (the blank-screen key on presentation remotes) blacks out the audience window.
     property bool blanked: false
+    // The slide that was showing when the screen went black. Only a different slide restores it.
+    property int blankedSlide: -1
     readonly property bool popupOpen: pasteDialog.visible || compressionDialog.visible ||
         historyDialog.visible || closeDialog.visible || shortcutsOverlay.visible || themes.popup.visible || fonts.popup.visible ||
         slideMenu.visible || fileMenu.visible || slideBar.menuOpen || sourceBar.menuOpen
@@ -459,7 +461,8 @@ ApplicationWindow {
         visible: win.presenting && win.blanked
         MouseArea { anchors.fill: parent; onClicked: win.blanked = false }
     }
-    Connections { target: deck; function onSelectionChanged() { win.blanked = false } }
+    // Saves, media folder updates and reloads re-emit selectionChanged for the same slide, so compare the slide.
+    Connections { target: deck; function onSelectionChanged() { if (deck.selected !== win.blankedSlide) win.blanked = false } }
     ApplicationWindow {
         id: presenterWindow; objectName: "presenterWindow"
         visible: false; minimumWidth: 800; minimumHeight: 520
@@ -749,7 +752,7 @@ ApplicationWindow {
     Shortcut { sequence: "End"; context: win.presenting ? Qt.ApplicationShortcut : Qt.WindowShortcut; enabled: !win.popupOpen && !deck.compressingImage && (win.presenting || (!win.markdown && !slideEditor.activeFocus)); onActivated: deck.select(deck.count - 1) }
     Shortcut { sequence: "Ctrl+Home"; enabled: !win.popupOpen && !deck.compressingImage && !win.presenting && !slideEditor.activeFocus && !sourceEditor.activeFocus; onActivated: win.moveSlides(-deck.count) }
     Shortcut { sequence: "Ctrl+End"; enabled: !win.popupOpen && !deck.compressingImage && !win.presenting && !slideEditor.activeFocus && !sourceEditor.activeFocus; onActivated: win.moveSlides(deck.count) }
-    Shortcut { sequences: ["B", "Shift+B", "."]; context: Qt.ApplicationShortcut; enabled: !win.popupOpen && !deck.compressingImage && win.presenting; autoRepeat: false; onActivated: win.blanked = !win.blanked }
+    Shortcut { sequences: ["B", "Shift+B", "."]; context: Qt.ApplicationShortcut; enabled: !win.popupOpen && !deck.compressingImage && win.presenting; autoRepeat: false; onActivated: { win.blankedSlide = deck.selected; win.blanked = !win.blanked } }
     Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; enabled: !win.popupOpen && !deck.compressingImage && win.presenting && (deck.media.video || animation.active); autoRepeat: false; onActivated: { if (animation.item) animation.item.paused = !animation.item.paused; else win.toggleVideo() } }
     Shortcut { sequence: "Ctrl+V"; enabled: !win.popupOpen && !deck.compressingImage && (!slideEditor.activeFocus && !sourceEditor.activeFocus); onActivated: deck.pasteMedia() }
     component ToolbarIconButton: ToolButton {
