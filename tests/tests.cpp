@@ -2184,6 +2184,44 @@ static void write(const QString &path, const QString &content) {
         QCOMPARE(empty.property("start").toInt(), 2);
         QCOMPARE(empty.property("end").toInt(), 11);
     }
+    void visualEditorDividerResizesPanes() {
+        if (qEnvironmentVariable("HYPE_GUI_TESTS") == "0")
+            QSKIP("HYPE_GUI_TESTS=0 skips the window-level tests");
+        Deck deck;
+        deck.editSource("# Slide preview\n");
+        QQuickStyle::setStyle("Basic");
+        qmlRegisterType<SlideItem>("Hype", 1, 0, "SlideCanvas");
+        qmlRegisterType<AppTheme>("Hype", 1, 0, "AppTheme");
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("deck", &deck);
+        engine.addImageProvider("slides", new Thumbnails(&deck));
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto stage = window->findChild<QQuickItem *>("stage");
+        auto editor = window->findChild<QQuickItem *>("editorPane");
+        QVERIFY(stage && editor);
+        QTRY_COMPARE(editor->height(), 250.0);
+
+        auto dragDivider = [&](int dy) {
+            const QPointF stageBottom = stage->mapToScene(QPointF(stage->width() / 2, stage->height()));
+            const QPointF editorTop = editor->mapToScene(QPointF(editor->width() / 2, 0));
+            const QPoint start = ((stageBottom + editorTop) / 2).toPoint();
+            QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
+            for (int step = 1; step <= 10; ++step)
+                QTest::mouseMove(window, start + QPoint(0, dy * step / 10), 10);
+            QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, start + QPoint(0, dy));
+        };
+        const qreal initialStageHeight = stage->height();
+        dragDivider(-80);
+        QTRY_COMPARE(editor->height(), 330.0);
+        QCOMPARE(stage->height(), initialStageHeight - 80);
+        dragDivider(50);
+        QTRY_COMPARE(editor->height(), 280.0);
+        QCOMPARE(stage->height(), initialStageHeight - 30);
+    }
     void typingCodeInVisualEditorKeepsTheDeck() {
         if (qEnvironmentVariable("HYPE_GUI_TESTS") == "0")
             QSKIP("HYPE_GUI_TESTS=0 skips the window-level tests");
