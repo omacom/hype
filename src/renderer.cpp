@@ -1099,16 +1099,24 @@ static QImage renderedSlide(const QString &id, QSize *size, const QSize &request
 namespace {
 class SlideResponse : public QQuickImageResponse {
     QImage m_image;
-    std::atomic_bool m_cancelled = false;
+    std::shared_ptr<std::atomic_bool> m_cancelled = std::make_shared<std::atomic_bool>(false);
   public:
-    void cancel() override { m_cancelled = true; }
-    void complete(const QImage &image) {
-        if (!m_cancelled) m_image = image;
-        emit finished();
-    }
-    void render(const QString &id, const QSize &size) {
-        if (!m_cancelled) m_image = renderedSlide(id, nullptr, size);
-        emit finished();
+    void cancel() override { m_cancelled->store(true, std::memory_order_relaxed); }
+    std::shared_ptr<std::atomic_bool> cancelled() const { return m_cancelled; }
+    // Usually called from a pool thread, so finished() is queued onto the
+    // response's own thread. Qt's pixmap reader answers finished() with
+    // deleteLater() on that thread, so emitting it from a worker let the
+    // response be freed while the worker was still inside the emit (#70).
+    // Once this returns, the caller never touches the response again.
+    void finish(QImage image) {
+        QMetaObject::invokeMethod(
+            this,
+            [this, image = std::move(image)]() mutable {
+                if (!m_cancelled->load(std::memory_order_relaxed))
+                    m_image = std::move(image);
+                emit finished();
+            },
+            Qt::QueuedConnection);
     }
     QQuickTextureFactory *textureFactory() const override {
         return QQuickTextureFactory::textureFactoryForImage(m_image);
@@ -1122,7 +1130,6 @@ Thumbnails::Thumbnails(Deck *deck) {
     const int cores = QThread::idealThreadCount();
     m_thumbnails.setMaxThreadCount(qBound(2, cores / 4, 4));
     m_previews.setMaxThreadCount(qMin(qBound(2, cores / 2, 6), budget::workers(100LL << 20, 6, 0.2, 0, 2)));
-    m_cached.setMaxThreadCount(1);
     m_videos.setMaxThreadCount(2);
     auto timer = new QTimer(this);
     timer->setInterval(60);
@@ -1170,7 +1177,6 @@ void Thumbnails::shutdown() {
     }
     m_thumbnails.waitForDone();
     m_previews.waitForDone();
-    m_cached.waitForDone();
     m_videos.waitForDone();
 }
 QImage Thumbnails::requestImage(const QString &id, QSize *size, const QSize &requested) {
@@ -1183,18 +1189,15 @@ QQuickImageResponse *Thumbnails::requestImageResponse(const QString &id, const Q
     auto response = new SlideResponse;
     const auto stopping = m_stopping;
     if (stopping->load()) {
-        // Finished responses are valid even before the loader connects its
-        // signal handler; QQuickImageResponse records its finished state.
-        response->complete({});
+        response->finish({});
         return response;
     }
     const QSize dimensions = requested.isValid() ? requested : QSize(320, 180);
     const QImage cached = slideCache(dimensions).get(slideCacheKey(id, dimensions));
     if (!cached.isNull()) {
-        // A ready image must not wait behind unrelated decoding or prefetches.
-        m_cached.start([response, cached, stopping] {
-            response->complete(stopping->load() ? QImage() : cached);
-        });
+        // A ready image completes directly on the response's own thread
+        // without waiting behind unrelated decoding or prefetches.
+        response->finish(cached);
         return response;
     }
     QByteArray bytes =
@@ -1210,12 +1213,13 @@ QQuickImageResponse *Thumbnails::requestImageResponse(const QString &id, const Q
         stageHeight.store(dimensions.height());
     }
     auto &pool = video ? m_videos : stage ? m_previews : m_thumbnails;
+    const auto cancelled = response->cancelled();
     pool.start(
-        [response, id, requested, stopping] {
-            if (stopping->load())
-                response->complete({});
-            else
-                response->render(id, requested);
+        [response, cancelled, id, requested, stopping] {
+            QImage image;
+            if (!stopping->load() && !cancelled->load(std::memory_order_relaxed))
+                image = renderedSlide(id, nullptr, requested);
+            response->finish(std::move(image));
         },
         1);
     return response;
