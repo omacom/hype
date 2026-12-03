@@ -68,6 +68,6 @@ class Thumbnails : public QQuickAsyncImageProvider {
   private:
     QMutex m_submissions;
     std::shared_ptr<std::atomic_bool> m_stopping = std::make_shared<std::atomic_bool>(false);
-    QThreadPool m_thumbnails, m_previews, m_cached, m_videos;
+    QThreadPool m_thumbnails, m_previews, m_videos;
     std::shared_ptr<std::atomic_uint64_t> m_generation = std::make_shared<std::atomic_uint64_t>(0);
 };
