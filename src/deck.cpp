@@ -330,13 +330,13 @@ void Deck::mergeExternal(const QString &disk) {
     // current on-disk text) leaves m_saved unreliable as a merge base, so merging
     // could silently drop earlier external edits. Keep the conflict instead.
     if (m_externalChange) {
-        setStatus("Changed on disk with unresolved edits. Use Save As to keep both.");
+        setStatus(tr("Changed on disk with unresolved edits. Use Save As to keep both."));
         return;
     }
     QString merged;
     if (!mergeThreeWay(m_saved, m_source, disk, merged)) {
         m_externalChange = true;
-        setStatus("Changed on disk with conflicting edits. Use Save As to keep both.");
+        setStatus(tr("Changed on disk with conflicting edits. Use Save As to keep both."));
         return;
     }
     // Both the current buffer and the merged result must parse per-slide: a whole-text
@@ -346,14 +346,14 @@ void Deck::mergeExternal(const QString &disk) {
     const ParsedDeck mergedParsed = parseDeck(merged);
     if (!slidesParseCleanly(m_parsed) || !slidesParseCleanly(mergedParsed)) {
         m_externalChange = true;
-        setStatus("Changed on disk; the automatic merge didn't parse. Use Save As to keep both.");
+        setStatus(tr("Changed on disk; the automatic merge didn't parse. Use Save As to keep both."));
         return;
     }
     const int selected = followSlide(m_parsed.slides, mergedParsed.slides, m_selected);
     m_saved = disk; // the on-disk version is now the common base
     m_externalChange = false;
     apply(merged, selected, true, -1, &mergedParsed); // fold into the buffer; undo restores your text
-    setStatus("Merged changes from disk into your draft.");
+    setStatus(tr("Merged changes from disk into your draft."));
 }
 int Deck::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : count(); }
 QVariant Deck::data(const QModelIndex &index, int role) const {
