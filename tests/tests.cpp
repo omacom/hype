@@ -4480,7 +4480,6 @@ static void write(const QString &path, const QString &content) {
         }
     }
     void codeBlocksKeepTheDeckFontForHeadlines() {
-        // The c.md example ends with a headline and a fenced block on one slide.
         // The code font must not leak into the headline.
         Deck deck;
         QVERIFY(!deck.fontNames().isEmpty());
