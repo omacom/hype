@@ -4383,7 +4383,7 @@ static void write(const QString &path, const QString &content) {
         Deck deck;
         QTextDocument doc;
         layoutSlideText(doc, "| Plan | Price | Seats |\n| --- | :---: | ---: |\n| Basic | $9 | 1 |\n| Team | $29 | 10 |",
-                        deck.palette(), 60, 1660, true, false);
+                        deck.palette(), 60, 1660, true);
         QTextTable *table = nullptr;
         for (auto it = doc.rootFrame()->begin(); !it.atEnd() && !table; ++it)
             table = qobject_cast<QTextTable *>(it.currentFrame());
@@ -4406,7 +4406,7 @@ static void write(const QString &path, const QString &content) {
         Deck deck;
         auto width = [&](const QString &markdown) {
             QTextDocument doc;
-            layoutSlideText(doc, markdown, deck.palette(), 60, 1660, true, false);
+            layoutSlideText(doc, markdown, deck.palette(), 60, 1660, true);
             return doc.idealWidth();
         };
         const qreal plain = width("| A | B |\n| --- | ---: |\n| x | 1 |");
@@ -4414,7 +4414,7 @@ static void write(const QString &path, const QString &content) {
         QVERIFY(width("| A | B |\n| --- | ---: |\n| x |    1 |") > plain);
         QVERIFY(width("| A      | B |\n| --- | ---: |\n| x | 1 |") > plain);
         QTextDocument code;
-        layoutSlideText(code, "| A | B |\n| --- | --- |\n| `a  |  b` | 1 |", deck.palette(), 60, 1660, true, false);
+        layoutSlideText(code, "| A | B |\n| --- | --- |\n| `a  |  b` | 1 |", deck.palette(), 60, 1660, true);
         QVERIFY(code.toPlainText().contains("a  |  b"));
     }
     void tablesWithoutOuterPipesAlignLeft() {
@@ -4439,7 +4439,7 @@ static void write(const QString &path, const QString &content) {
             for (const auto &word : markedWords) {
                 QTextDocument doc;
                 layoutSlideText(doc, QString(level, '#') + " No more " + word + " programmers,\n" +
-                    QString(level, '#') + " just programmers\n\nPlain text", deck.palette(), 60, 1660, true, false);
+                    QString(level, '#') + " just programmers\n\nPlain text", deck.palette(), 60, 1660, true);
                 auto formatAt = [&](int position) {
                     QTextCursor cursor(&doc);
                     cursor.setPosition(position);
@@ -4478,6 +4478,39 @@ static void write(const QString &path, const QString &content) {
                 QCOMPARE(body.intProperty(QTextFormat::FontPixelSize), 60);
             }
         }
+    }
+    void codeBlocksKeepTheDeckFontForHeadlines() {
+        // The c.md example ends with a headline and a fenced block on one slide.
+        // The code font must not leak into the headline.
+        Deck deck;
+        QVERIFY(!deck.fontNames().isEmpty());
+        QVariantMap palette = deck.palette();
+        QString family;
+        for (const QString &name : deck.fontNames())
+            if (name != "JetBrains Mono") {
+                family = name;
+                break;
+            }
+        QVERIFY(!family.isEmpty());
+        palette["font"] = family;
+
+        QTextDocument doc;
+        layoutSlideText(doc, "# Show the code\n\n```ruby\nclass Presentation\n"
+                             "  def next_slide\n    slides.next\n  end\nend\n```\n",
+                        palette, 60, 1660, true);
+        auto familyAt = [&](const QString &token) {
+            const int position = doc.toPlainText().indexOf(token);
+            QTextCursor cursor(&doc);
+            cursor.setPosition(position);
+            cursor.movePosition(QTextCursor::NextCharacter, QTextCursor::KeepAnchor);
+            const auto families = cursor.charFormat().fontFamilies().toStringList();
+            return families.isEmpty() ? QString() : families.first();
+        };
+        QCOMPARE(familyAt("Show the code"), family);
+        QCOMPARE(familyAt("class Presentation"), QString("JetBrains Mono"));
+        QVERIFY(doc.findBlock(doc.toPlainText().indexOf("class Presentation"))
+                    .blockFormat()
+                    .hasProperty(QTextFormat::BlockCodeFence));
     }
     void rustSyntaxColors() {
         Deck deck;

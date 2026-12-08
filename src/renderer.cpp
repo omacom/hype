@@ -675,19 +675,21 @@ static QString padTableCells(const QString &markdown) {
     return lines.join('\n');
 }
 static void sizeSlideText(QTextDocument &doc, const QVariantMap &palette, qreal fontSize,
-                          qreal width, bool centered, bool code) {
+                          qreal width, bool centered) {
     // A null page size suspends layout while every format below changes; the
     // final setTextWidth lays the document out once instead of once per run.
     doc.setPageSize(QSizeF(0, 0));
-    QFont font(code ? QString("JetBrains Mono")
-                    : palette.value("font", "JetBrains Mono").toString());
+    QFont font(palette.value("font", "JetBrains Mono").toString());
     font.setPixelSize(qRound(fontSize));
     font.setHintingPreference(QFont::PreferNoHinting);
+    QFont codeFont("JetBrains Mono");
+    codeFont.setPixelSize(qRound(fontSize));
+    codeFont.setHintingPreference(QFont::PreferNoHinting);
     doc.setDefaultFont(font);
     doc.setDocumentMargin(0);
     QTextOption option;
     option.setUseDesignMetrics(true);
-    option.setWrapMode(code ? QTextOption::NoWrap : QTextOption::WrapAtWordBoundaryOrAnywhere);
+    option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
     doc.setDefaultTextOption(option);
     doc.setDefaultStyleSheet(
         QString("body { color: %1; } a { color: %2; } pre { white-space: pre; }")
@@ -696,13 +698,17 @@ static void sizeSlideText(QTextDocument &doc, const QVariantMap &palette, qreal 
         QTextCursor cursor(block);
         QTextBlockFormat bf = block.blockFormat();
         int level = bf.headingLevel();
+        // A fenced code block keeps the code font and its own spacing; a headline
+        // above it keeps the presentation's font.
+        const bool codeBlock = bf.hasProperty(QTextFormat::BlockCodeFence);
         // Table cells keep the alignment their column's delimiter asked for.
         if (!cursor.currentTable())
             bf.setAlignment(centered ? Qt::AlignHCenter : Qt::AlignLeft);
         bf.setTopMargin(level ? fontSize * 0.15 : 0);
         bf.setBottomMargin(fontSize * 0.22);
         bf.setLineHeight(115, QTextBlockFormat::ProportionalHeight);
-        if (code) {
+        bf.setNonBreakableLines(codeBlock);
+        if (codeBlock) {
             bf.setBottomMargin(0);
             bf.setTopMargin(0);
             bf.setLineHeight(120, QTextBlockFormat::ProportionalHeight);
@@ -716,10 +722,10 @@ static void sizeSlideText(QTextDocument &doc, const QVariantMap &palette, qreal 
             text.setPosition(fragment.position());
             text.setPosition(fragment.position() + fragment.length(), QTextCursor::KeepAnchor);
             QTextCharFormat cf;
-            QFont f = font;
+            QFont f = codeBlock ? codeFont : font;
             f.setPixelSize(qRound(fontSize * (level == 1 ? 1.8 : level ? 1.25 : 1.0)));
             cf.setProperty(QTextFormat::FontPixelSize, f.pixelSize());
-            cf.setFontFamilies({font.family()});
+            cf.setFontFamilies({f.family()});
             // Qt drops both heading weight and its relative size at inline
             // formatting boundaries. The relative size overrides FontPixelSize
             // during layout, so restore both to preserve the existing heading
@@ -778,10 +784,10 @@ static void sizeSlideText(QTextDocument &doc, const QVariantMap &palette, qreal 
     doc.setTextWidth(width);
 }
 void layoutSlideText(QTextDocument &doc, const QString &markdown, const QVariantMap &palette,
-                     qreal fontSize, qreal width, bool centered, bool code) {
+                     qreal fontSize, qreal width, bool centered) {
     doc.setUndoRedoEnabled(false);
     doc.setMarkdown(preserveLineBreaks(padTableCells(markdown)), QTextDocument::MarkdownDialectGitHub);
-    sizeSlideText(doc, palette, fontSize, width, centered, code);
+    sizeSlideText(doc, palette, fontSize, width, centered);
 }
 static QMutex fitMutex;
 static QCache<QString, qreal> fittedSizes(4096);
@@ -990,22 +996,22 @@ void paintSlide(QPainter *p, const QRectF &target, const QString &source, const 
                                 .arg(centered).arg(code) + palette.value("font").toString() + '\n' + text;
         if (const qreal fitted = fittedSize(fit); fitted > 0) {
             low = fitted;
-            layoutSlideText(doc, text, palette, low, area.width(), centered, code);
+            layoutSlideText(doc, text, palette, low, area.width(), centered);
         } else {
-            layoutSlideText(doc, text, palette, high, area.width(), centered, code);
+            layoutSlideText(doc, text, palette, high, area.width(), centered);
             const bool fits = doc.size().height() <= area.height() && doc.idealWidth() <= area.width() + 1;
             if (fits)
                 low = high;
             for (int iteration = 0; !fits && iteration < 9; ++iteration) {
                 qreal size = (low + high) / 2;
-                sizeSlideText(doc, palette, size, area.width(), centered, code);
+                sizeSlideText(doc, palette, size, area.width(), centered);
                 if (doc.size().height() <= area.height() && doc.idealWidth() <= area.width() + 1)
                     low = size;
                 else
                     high = size;
             }
             if (!fits)
-                sizeSlideText(doc, palette, low, area.width(), centered, code);
+                sizeSlideText(doc, palette, low, area.width(), centered);
             rememberFit(fit, low);
         }
         highlightCode(doc, palette);
