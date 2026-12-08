@@ -57,10 +57,16 @@ int main(int argc, char **argv) {
     }
     if (windowless)
         qputenv("QT_QPA_PLATFORM", "offscreen");
+    // Set before QGuiApplication is constructed: Qt's QDesktopUnixServices
+    // sends org.freedesktop.host.portal.Registry.Register once when it is
+    // created if the desktop file name is already known. Setting it afterwards
+    // makes both the queued retry and the portal service watcher fire Register
+    // on the same connection, and the portal rejects the second call with
+    // "Connection already associated with an application ID" on every launch.
+    QGuiApplication::setDesktopFileName(qEnvironmentVariable("HYPE_DESKTOP_FILE", "hype"));
     QGuiApplication app(argc, argv);
     app.setApplicationName("hype");
     app.setApplicationVersion(HYPE_VERSION);
-    app.setDesktopFileName(qEnvironmentVariable("HYPE_DESKTOP_FILE", "hype"));
     if (command)
         return runCli(app.arguments());
     QCommandLineParser args;
