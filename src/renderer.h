@@ -37,7 +37,7 @@ void retranslateSlides();
 QString ensurePoster(const QString &video, const QString &base);
 QStringList slideProblems(const QString &source, const QString &base);
 void layoutSlideText(QTextDocument &document, const QString &markdown, const QVariantMap &palette,
-                     qreal fontSize, qreal width, bool centered, bool code);
+                     qreal fontSize, qreal width, bool centered);
 void paintSlide(QPainter *painter, const QRectF &target, const QString &source, const QString &base,
                 const QVariantMap &palette, QString *warning = nullptr, bool overlayOnly = false,
                 bool backgroundOnly = false);
