@@ -54,8 +54,9 @@ class ImageCache {
     }
 };
 }
-static QString outsideCode(QString source, bool maskInline = true) {
-    int position = 0, fenceLength = 0;
+static QString outsideCode(QString source, bool maskInline = true,
+                           QList<QPair<int, int>> *openingFences = nullptr) {
+    int position = 0, lineNumber = 0, fenceLength = 0;
     QChar fence;
     static const QRegularExpression marker("^ {0,3}(`{3,}|~{3,})(.*)$");
     while (position < source.size()) {
@@ -71,6 +72,8 @@ static QString outsideCode(QString source, bool maskInline = true) {
             if (!fenceLength) {
                 fence = run[0];
                 fenceLength = run.size();
+                if (openingFences && (fence != '`' || !match.capturedView(2).contains('`')))
+                    openingFences->append({lineNumber, int(match.capturedEnd(1))});
             } else if (run[0] == fence && run.size() >= fenceLength &&
                        match.captured(2).trimmed().isEmpty())
                 fenceLength = 0;
@@ -78,6 +81,7 @@ static QString outsideCode(QString source, bool maskInline = true) {
         if (protectedLine || line.startsWith("    "))
             source.replace(position, end - position, QString(end - position, ' '));
         position = end + 1;
+        ++lineNumber;
     }
     if (!maskInline)
         return source;
@@ -614,13 +618,25 @@ static QString slideProperty(const QString &source, const QString &key) {
     QRegularExpression re("<!--\\s*hype:[\\s\\S]*?\\b" + key + "=\"([^\"]*)\"[\\s\\S]*?-->");
     return re.match(source).captured(1);
 }
-static QString preserveLineBreaks(QString markdown) {
+static QString prepareSlideMarkdown(QString markdown, bool markFences) {
     markdown.replace("\r\n", "\n").replace('\r', '\n');
-    const QStringList visible = outsideCode(markdown, false).split('\n');
+    QList<QPair<int, int>> openingFences;
+    const QStringList visible = outsideCode(markdown, false, markFences ? &openingFences : nullptr).split('\n');
     QStringList lines = markdown.split('\n');
     for (int i = 0; i + 1 < lines.size(); ++i) {
         if (!visible[i].trimmed().isEmpty() && !lines[i].endsWith("  ") && !lines[i].endsWith('\\'))
             lines[i] += "  ";
+    }
+    for (const auto &[lineNumber, infoStart] : openingFences) {
+        QString &line = lines[lineNumber];
+        qsizetype start = infoStart;
+        while (start < line.size() && line[start].isSpace())
+            ++start;
+        qsizetype end = start;
+        while (end < line.size() && !line[end].isSpace())
+            ++end;
+        if (end > start)
+            line.insert(end, codeFenceIdSeparator + QString::number(lineNumber + 1));
     }
     return lines.join('\n');
 }
@@ -695,6 +711,12 @@ static void sizeSlideText(QTextDocument &doc, const QVariantMap &palette, qreal 
     for (QTextBlock block = doc.begin(); block.isValid(); block = block.next()) {
         QTextCursor cursor(block);
         QTextBlockFormat bf = block.blockFormat();
+        const QString language = bf.stringProperty(QTextFormat::BlockCodeLanguage);
+        const qsizetype separator = language.lastIndexOf(codeFenceIdSeparator);
+        if (separator >= 0) {
+            bf.setProperty(QTextFormat::BlockCodeLanguage, language.left(separator));
+            bf.setProperty(codeFenceIdProperty, language.mid(separator + 1).toInt());
+        }
         int level = bf.headingLevel();
         // Table cells keep the alignment their column's delimiter asked for.
         if (!cursor.currentTable())
@@ -780,7 +802,12 @@ static void sizeSlideText(QTextDocument &doc, const QVariantMap &palette, qreal 
 void layoutSlideText(QTextDocument &doc, const QString &markdown, const QVariantMap &palette,
                      qreal fontSize, qreal width, bool centered, bool code) {
     doc.setUndoRedoEnabled(false);
-    doc.setMarkdown(preserveLineBreaks(padTableCells(markdown)), QTextDocument::MarkdownDialectGitHub);
+    const QString padded = padTableCells(markdown);
+    const QString prepared = prepareSlideMarkdown(padded, true);
+    doc.setMarkdown(prepared, QTextDocument::MarkdownDialectGitHub);
+    // Qt can treat a fence-like line inside HTML as literal text.
+    if (prepared.contains(codeFenceIdSeparator) && doc.toRawText().contains(codeFenceIdSeparator))
+        doc.setMarkdown(prepareSlideMarkdown(padded, false), QTextDocument::MarkdownDialectGitHub);
     sizeSlideText(doc, palette, fontSize, width, centered, code);
 }
 static QMutex fitMutex;
