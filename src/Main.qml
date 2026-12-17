@@ -51,6 +51,10 @@ ApplicationWindow {
     // Remember intentional focus changes; moving the window may briefly clear activeFocus.
     property string focusedEditor: ""
     property bool presenting: false
+    // B or . (the blank-screen key on presentation remotes) blacks out the audience window.
+    property bool blanked: false
+    // The slide that was showing when the screen went black. Only a different slide restores it.
+    property int blankedSlide: -1
     readonly property bool popupOpen: pasteDialog.visible || compressionDialog.visible ||
         historyDialog.visible || closeDialog.visible || shortcutsOverlay.visible || themes.popup.visible || fonts.popup.visible ||
         slideMenu.visible || fileMenu.visible || slideBar.menuOpen || sourceBar.menuOpen
@@ -73,6 +77,7 @@ ApplicationWindow {
     property rect presentationReturnGeometry: Qt.rect(0, 0, 0, 0)
     function togglePresent() {
         presenting = !presenting
+        blanked = false
         if (presenting) {
             win.focusedEditor = ""
             // Window.screen follows the window as it moves. Save a stable display wrapper.
@@ -450,6 +455,14 @@ ApplicationWindow {
             if (player) player.stop()
         }
     }
+    Rectangle {
+        objectName: "blankOverlay"
+        anchors.fill: parent; z: 1000; color: "black"
+        visible: win.presenting && win.blanked
+        MouseArea { anchors.fill: parent; onClicked: win.blanked = false }
+    }
+    // Saves, media folder updates and reloads re-emit selectionChanged for the same slide, so compare the slide.
+    Connections { target: deck; function onSelectionChanged() { if (deck.selected !== win.blankedSlide) win.blanked = false } }
     ApplicationWindow {
         id: presenterWindow; objectName: "presenterWindow"
         visible: false; minimumWidth: 800; minimumHeight: 520
@@ -731,14 +744,15 @@ ApplicationWindow {
     Shortcut { sequence: "Up"; context: win.presenting ? Qt.ApplicationShortcut : Qt.WindowShortcut; enabled: !win.popupOpen && !deck.compressingImage && (win.presenting || (!slideEditor.activeFocus && !sourceEditor.activeFocus)); onActivated: deck.select(deck.selected + (win.presenting ? -1 : -win.rowStep)) }
     Shortcut { sequence: "Ctrl+Up"; enabled: !win.popupOpen && !deck.compressingImage && !win.presenting && !slideEditor.activeFocus && !sourceEditor.activeFocus; onActivated: win.moveSlides(-win.rowStep) }
     Shortcut { sequence: "Shift+Up"; enabled: !win.popupOpen && !deck.compressingImage && !win.presenting && !slideEditor.activeFocus && !sourceEditor.activeFocus; onActivated: { deck.extendSelection(deck.selected + -win.rowStep); if (win.markdown) win.alignSource(false) } }
-    Shortcut { sequence: "PgDown"; context: win.presenting ? Qt.ApplicationShortcut : Qt.WindowShortcut; enabled: !win.popupOpen && !deck.compressingImage && (win.presenting || (!slideEditor.activeFocus && !sourceEditor.activeFocus)); onActivated: deck.select(deck.selected + 5 * win.rowStep) }
-    Shortcut { sequence: "PgUp"; context: win.presenting ? Qt.ApplicationShortcut : Qt.WindowShortcut; enabled: !win.popupOpen && !deck.compressingImage && (win.presenting || (!slideEditor.activeFocus && !sourceEditor.activeFocus)); onActivated: deck.select(deck.selected - 5 * win.rowStep) }
+    Shortcut { sequence: "PgDown"; context: win.presenting ? Qt.ApplicationShortcut : Qt.WindowShortcut; enabled: !win.popupOpen && !deck.compressingImage && (win.presenting || (!slideEditor.activeFocus && !sourceEditor.activeFocus)); onActivated: deck.select(deck.selected + (win.presenting ? 1 : 5 * win.rowStep)) }
+    Shortcut { sequence: "PgUp"; context: win.presenting ? Qt.ApplicationShortcut : Qt.WindowShortcut; enabled: !win.popupOpen && !deck.compressingImage && (win.presenting || (!slideEditor.activeFocus && !sourceEditor.activeFocus)); onActivated: deck.select(deck.selected - (win.presenting ? 1 : 5 * win.rowStep)) }
     Shortcut { sequence: "Ctrl+PgDown"; enabled: !win.popupOpen && !deck.compressingImage && !win.presenting && !slideEditor.activeFocus && !sourceEditor.activeFocus; onActivated: win.moveSlides(5) }
     Shortcut { sequence: "Ctrl+PgUp"; enabled: !win.popupOpen && !deck.compressingImage && !win.presenting && !slideEditor.activeFocus && !sourceEditor.activeFocus; onActivated: win.moveSlides(-5) }
     Shortcut { sequence: "Home"; context: win.presenting ? Qt.ApplicationShortcut : Qt.WindowShortcut; enabled: !win.popupOpen && !deck.compressingImage && (win.presenting || (!win.markdown && !slideEditor.activeFocus)); onActivated: deck.select(0) }
     Shortcut { sequence: "End"; context: win.presenting ? Qt.ApplicationShortcut : Qt.WindowShortcut; enabled: !win.popupOpen && !deck.compressingImage && (win.presenting || (!win.markdown && !slideEditor.activeFocus)); onActivated: deck.select(deck.count - 1) }
     Shortcut { sequence: "Ctrl+Home"; enabled: !win.popupOpen && !deck.compressingImage && !win.presenting && !slideEditor.activeFocus && !sourceEditor.activeFocus; onActivated: win.moveSlides(-deck.count) }
     Shortcut { sequence: "Ctrl+End"; enabled: !win.popupOpen && !deck.compressingImage && !win.presenting && !slideEditor.activeFocus && !sourceEditor.activeFocus; onActivated: win.moveSlides(deck.count) }
+    Shortcut { sequences: ["B", "Shift+B", "."]; context: Qt.ApplicationShortcut; enabled: !win.popupOpen && !deck.compressingImage && win.presenting; autoRepeat: false; onActivated: { win.blankedSlide = deck.selected; win.blanked = !win.blanked } }
     Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; enabled: !win.popupOpen && !deck.compressingImage && win.presenting && (deck.media.video || animation.active); autoRepeat: false; onActivated: { if (animation.item) animation.item.paused = !animation.item.paused; else win.toggleVideo() } }
     Shortcut { sequence: "Ctrl+V"; enabled: !win.popupOpen && !deck.compressingImage && (!slideEditor.activeFocus && !sourceEditor.activeFocus); onActivated: deck.pasteMedia() }
     component ToolbarIconButton: ToolButton {
@@ -1139,13 +1153,13 @@ ApplicationWindow {
             { title: qsTr("Presentation"), keys: [
                 ["Ctrl+N", qsTr("New presentation")], ["Ctrl+O", qsTr("Open")], ["Ctrl+S", qsTr("Save")], ["Ctrl+Shift+S", qsTr("Save as")], ["Ctrl+Q", qsTr("Quit")],
                 ["Ctrl+E", qsTr("Export as PDF")], ["Ctrl+Shift+E", qsTr("Export as PowerPoint")], ["Ctrl+Space / F5", qsTr("Present")], ["Shift+F5", qsTr("Present from first slide")], ["Esc", qsTr("Stop presenting")],
-                ["Space", qsTr("Play or pause video while presenting")] ] },
+                ["Space", qsTr("Play or pause video while presenting")], ["B / .", qsTr("Blank or unblank the screen while presenting")] ] },
             { title: qsTr("View"), keys: [
                 ["Ctrl+M", qsTr("Overview on or off")], ["Ctrl+.", qsTr("Markdown source on or off")],
                 ["Tab", qsTr("Switch between slides and editor")], ["Enter", qsTr("Open slide from Overview")],
                 ["? / F1", qsTr("Show these shortcuts")] ] },
             { title: qsTr("Slides"), keys: [
-                ["Arrows", qsTr("Previous or next slide, by row in Overview")], ["Page Up / Page Down", qsTr("Jump five slides, or five rows in Overview")],
+                ["Arrows", qsTr("Previous or next slide, by row in Overview")], ["Page Up / Page Down", qsTr("Previous or next slide while presenting; jump five slides, or five rows in Overview")],
                 ["Home / End", qsTr("First or last slide when focused in Slides list")], ["Shift+Arrows", qsTr("Extend the selection")],
                 ["Ctrl+Arrows", qsTr("Move selected slides")], ["Ctrl+Page Up / Page Down", qsTr("Move selected slides five places")],
                 ["Ctrl+Home / End", qsTr("Move selected slides to first or last")], ["Ctrl+Enter", qsTr("Add a slide")],
