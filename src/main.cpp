@@ -24,8 +24,8 @@
 // context. Qt translates them itself only for the languages it ships a catalog for; Undo, Redo and Delete are Hype's too.
 [[maybe_unused]] static const char *const qtStrings[] = {QT_TR_NOOP("Cut"), QT_TR_NOOP("Copy"), QT_TR_NOOP("Paste"),
                                                          QT_TR_NOOP("Select All")};
-// The desktop's interface font, e.g. "Adwaita Sans 11", which the gtk3 platform
-// theme used to supply. Without a settings portal Qt's default font stays.
+// The desktop's interface font, e.g. "Adwaita Sans 11", which the session's
+// platform theme would supply. Without a settings portal Qt's default font stays.
 static void adoptDesktopFont() {
     auto call = QDBusMessage::createMethodCall("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
                                                "org.freedesktop.portal.Settings", "ReadOne");
@@ -41,8 +41,8 @@ static void adoptDesktopFont() {
     QGuiApplication::setFont(font);
 }
 int main(int argc, char **argv) {
-    // Hype themes itself. Qt's gtk3 platform theme only adds a use-after-free
-    // inside GTK when the desktop theme changes under a running editor.
+    // Hype sets its own style, fonts and colors; the session's platform theme
+    // (qtengine on Omarchy) would only add KF6 libraries and a portal read.
     qputenv("QT_QPA_PLATFORMTHEME", "generic");
     // Commands, exports and help draw no window, so they must not need a display,
     // even where the desktop exports QT_QPA_PLATFORM=wayland.
