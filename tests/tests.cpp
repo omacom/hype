@@ -3051,12 +3051,14 @@ static void write(const QString &path, const QString &content) {
         const QStringList families =
             fonts::requested({"font: \"Encode Sans\"\nfont_heading: \"Poppins\"\nfont_display: "
                               "Oswald\ntheme: paper\n",
-                              "font: \"Encode Sans\"\n"},
+                              "font: \"Overridden Body\"\nfont_heading: \"Overridden Heading\"\n"
+                              "font_code: \"Inherited Code\"\n"},
                              {"<Text font=\"display\">x</Text>\n<Card font='Playfair "
                               "Display'/>\n<Text font=\"heading\">y</Text>\n"
                               "<Text font=\"sans-serif\">z</Text>\n<Define name=\"X\">\n<Text "
                               "font=\"{face}\">t</Text>\n</Define>"});
-        QCOMPARE(families, QStringList({"Encode Sans", "Poppins", "Oswald", "Playfair Display"}));
+        QCOMPARE(families,
+                 QStringList({"Encode Sans", "Poppins", "Oswald", "Inherited Code", "Playfair Display"}));
         QVERIFY(fonts::available("sans-serif"));
         QVERIFY(!fonts::available("No Such Family 12345"));
         QVERIFY(fonts::available(QFontDatabase::families().value(0)));

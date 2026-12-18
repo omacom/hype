@@ -189,13 +189,17 @@ bool available(const QString &family) {
 }
 
 QStringList requested(const QStringList &headers, const QStringList &texts) {
-    static const QRegularExpression key("^(font(?:_[a-z0-9_]+)?)\\s*:",
+    static const QRegularExpression key("^(font(?:_[a-z0-9_]+)?):",
                                         QRegularExpression::MultilineOption);
     static const QRegularExpression prop("\\bfont\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')");
     QStringList names, aliases{"heading", "body", "title", "number", "eyebrow"};
+    QSet<QString> seen;
     for (const QString &header : headers)
         for (auto it = key.globalMatch(header); it.hasNext();) {
             const QString name = it.next().captured(1);
+            if (seen.contains(name))
+                continue;
+            seen.insert(name);
             if (name.startsWith("font_"))
                 aliases << name.mid(5);
             names << scalar(header, name);
