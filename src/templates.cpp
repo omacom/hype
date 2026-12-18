@@ -275,8 +275,10 @@ QString save(const QString &presentation, const QString &requested, bool copy, b
         else
             QDir().rename(replaced, target);
     }
+    const QString stagingPrefix = "." + name + ".saving-";
+    // Match the six-character suffix so we leave other names' staging directories alone.
     for (const QString &leftover :
-         QDir(library).entryList({"." + name + ".saving-*"}, QDir::Dirs | QDir::Hidden))
+         QDir(library).entryList({stagingPrefix + "??????"}, QDir::Dirs | QDir::Hidden))
         QDir(library + "/" + leftover).removeRecursively();
     const QFileInfo existing(target);
     const bool replacing = there(target);
@@ -291,7 +293,7 @@ QString save(const QString &presentation, const QString &requested, bool copy, b
     }
     // The new entry is made under a name of its own and takes this one only when it is
     // whole, so a replacement that fails leaves the template it would have replaced.
-    QTemporaryDir made(library + "/." + name + ".saving-XXXXXX");
+    QTemporaryDir made(library + "/" + stagingPrefix + "XXXXXX");
     made.setAutoRemove(false);
     if (!made.isValid())
         return "Could not create " + target;

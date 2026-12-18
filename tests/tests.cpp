@@ -2158,10 +2158,12 @@ static void write(const QString &path, const QString &content) {
         // made, is put right by the next save of that name, whatever comes of it.
         QVERIFY(QDir().rename(library + "/brand", library + "/.brand.replaced"));
         QVERIFY(QDir(library).mkpath(".brand.saving-abc123/images"));
+        const QString otherStaging = ".brand.saving-child.saving-def456";
+        QVERIFY(QDir(library).mkpath(otherStaging));
         QVERIFY(templates::save(dir.filePath("pitch/presentation.md"), "brand", true, true, &saved)
                     .contains("build on itself"));
         QCOMPARE(QDir(library).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot),
-                 QStringList{"brand"});
+                 QStringList({otherStaging, "brand"}));
         QVERIFY(QFileInfo::exists(library + "/brand/images/mark.png"));
         // A picture that cannot be copied fails the save rather than making a template without it.
         QVERIFY(QDir(dir.path()).mkpath("locked/images"));
@@ -2175,7 +2177,7 @@ static void write(const QString &path, const QString &content) {
                         .contains("Could not copy"));
             QCOMPARE(
                 QDir(library).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot),
-                QStringList{"brand"});
+                QStringList({otherStaging, "brand"}));
         }
     }
     void exportWorkersKeepTheSnapshotTheyAreGiven() {
