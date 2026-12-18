@@ -36,18 +36,14 @@ QString readText(const QString &path) {
     return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
 }
 
-Entry describe(const QString &name, const QString &path, const QString &where) {
-    Entry entry;
-    entry.name = name;
-    entry.path = path;
-    entry.where = where;
-    const QFileInfo info(path);
-    if (where == "library" && !path.startsWith(":/") &&
+void describe(Entry &entry) {
+    const QFileInfo info(entry.path);
+    if (entry.where == "library" && !entry.path.startsWith(":/") &&
         info.canonicalFilePath() != info.absoluteFilePath())
         entry.linked = info.canonicalFilePath();
-    const QString text = readText(path);
+    const QString text = readText(entry.path);
     const ParsedDeck parsed = parseDeck(text);
-    entry.title = scalar(parsed.header, "title", name);
+    entry.title = scalar(parsed.header, "title", entry.name);
     entry.theme = scalar(parsed.header, "theme");
     entry.buildsOn = scalar(parsed.header, "template");
     static const QRegularExpression defined("<Define\\s+name\\s*=\\s*\"([A-Z][A-Za-z0-9]*)\"");
@@ -57,12 +53,11 @@ Entry describe(const QString &name, const QString &path, const QString &where) {
         if (!entry.components.contains(component))
             entry.components << component;
     }
-    for (const Starter &starter : starterSlides(path)) {
+    for (const Starter &starter : starterSlides(entry.path)) {
         entry.starters << starter.label;
         entry.sections << starter.section;
     }
     entry.slides = int(entry.starters.size());
-    return entry;
 }
 
 // Drops the lines of the slide's <Define> blocks, the comment that documents each one,
@@ -112,9 +107,7 @@ QString removeEntry(const QString &target) {
     return QDir(target).removeRecursively() ? QString() : "Could not remove " + target;
 }
 
-} // namespace
-
-QList<Entry> available(const QString &base) {
+QList<Entry> findTemplates(const QString &base) {
     QList<Entry> found;
     QStringList names;
     auto scan = [&](const QString &root, const QString &where) {
@@ -126,7 +119,11 @@ QList<Entry> available(const QString &base) {
             if (path.isEmpty() || names.contains(folder))
                 continue;
             names << folder;
-            found << describe(folder, path, where);
+            Entry entry;
+            entry.name = folder;
+            entry.path = path;
+            entry.where = where;
+            found << entry;
         }
     };
     scan(QDir(base).absoluteFilePath("templates"), "project");
@@ -134,22 +131,19 @@ QList<Entry> available(const QString &base) {
     scan(":/templates", "built-in");
     return found;
 }
+} // namespace
+
+QList<Entry> available(const QString &base) {
+    auto found = findTemplates(base);
+    for (auto &entry : found)
+        describe(entry);
+    return found;
+}
 
 QStringList files(const QString &base) {
-    QStringList found, names;
-    for (const QString &root :
-         {QDir(base).absoluteFilePath("templates"), libraryDirectory(), QString(":/templates")}) {
-        if (root.isEmpty())
-            continue;
-        for (const QString &folder : QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot,
-                                                          QDir::Name | QDir::IgnoreCase)) {
-            const QString path = fileIn(root + "/" + folder);
-            if (path.isEmpty() || names.contains(folder))
-                continue;
-            names << folder;
-            found << path;
-        }
-    }
+    QStringList found;
+    for (const auto &entry : findTemplates(base))
+        found << entry.path;
     return found;
 }
 
