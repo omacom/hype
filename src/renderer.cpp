@@ -1099,10 +1099,10 @@ static QImage renderedSlide(const QString &id, QSize *size, const QSize &request
 namespace {
 class SlideResponse : public QQuickImageResponse {
     QImage m_image;
-    std::shared_ptr<std::atomic_bool> m_cancelled = std::make_shared<std::atomic_bool>(false);
+    std::atomic_bool m_cancelled = false;
   public:
-    void cancel() override { m_cancelled->store(true, std::memory_order_relaxed); }
-    std::shared_ptr<std::atomic_bool> cancelled() const { return m_cancelled; }
+    void cancel() override { m_cancelled.store(true, std::memory_order_relaxed); }
+    bool cancelled() const { return m_cancelled.load(std::memory_order_relaxed); }
     // Usually called from a pool thread, so finished() is queued onto the
     // response's own thread. Qt's pixmap reader answers finished() with
     // deleteLater() on that thread, so emitting it from a worker let the
@@ -1112,7 +1112,7 @@ class SlideResponse : public QQuickImageResponse {
         QMetaObject::invokeMethod(
             this,
             [this, image = std::move(image)]() mutable {
-                if (!m_cancelled->load(std::memory_order_relaxed))
+                if (!cancelled())
                     m_image = std::move(image);
                 emit finished();
             },
@@ -1213,11 +1213,10 @@ QQuickImageResponse *Thumbnails::requestImageResponse(const QString &id, const Q
         stageHeight.store(dimensions.height());
     }
     auto &pool = video ? m_videos : stage ? m_previews : m_thumbnails;
-    const auto cancelled = response->cancelled();
     pool.start(
-        [response, cancelled, id, requested, stopping] {
+        [response, id, requested, stopping] {
             QImage image;
-            if (!stopping->load() && !cancelled->load(std::memory_order_relaxed))
+            if (!stopping->load() && !response->cancelled())
                 image = renderedSlide(id, nullptr, requested);
             response->finish(std::move(image));
         },

@@ -3789,8 +3789,7 @@ static void write(const QString &path, const QString &content) {
         QSignalSpy tailFinished(responses.back().get(), &QQuickImageResponse::finished);
         provider.shutdown();
         QTRY_COMPARE(tailFinished.count(), 1);
-        // The queued tail completes without running a render. Every running
-        // response has finished before shutdown returns, while Qt is alive.
+        // Shutdown drains the workers, then the event loop delivers the tail's empty response.
         std::unique_ptr<QQuickTextureFactory> tail(responses.back()->textureFactory());
         QVERIFY(!tail || tail->textureSize().isEmpty());
         QVERIFY(provider.requestImage(deck.renderId(0), nullptr, QSize(1920, 1080)).isNull());
@@ -3815,7 +3814,6 @@ static void write(const QString &path, const QString &content) {
         Deck deck;
         deck.editSource(slides.join("\n---\n"));
 
-        QEventLoop loop;
         Thumbnails provider(&deck);
         QThread *const expected = QThread::currentThread();
         const auto done = std::make_shared<std::atomic_int>(0);
@@ -3827,42 +3825,32 @@ static void write(const QString &path, const QString &content) {
         const int perRound = 4; // cached thumb, uncached thumb, uncached stage preview, cancelled
         const int activeTotal = rounds * perRound;
         const int total = activeTotal + 1; // +1 post-shutdown response
-        QTimer timeout;
-        timeout.setSingleShot(true);
-        QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
-        timeout.start(15000);
-
-        auto track = [&](QQuickImageResponse *r, int targetCount) {
+        auto track = [&](QQuickImageResponse *r) {
             QObject::connect(
                 r, &QQuickImageResponse::finished, r,
-                [expected, done, wrongThread, targetCount, &loop] {
+                [expected, done, wrongThread] {
                     if (QThread::currentThread() != expected)
                         wrongThread->fetch_add(1, std::memory_order_relaxed);
-                    if (done->fetch_add(1, std::memory_order_acq_rel) + 1 == targetCount)
-                        QMetaObject::invokeMethod(&loop, &QEventLoop::quit, Qt::QueuedConnection);
+                    done->fetch_add(1, std::memory_order_acq_rel);
                 },
                 Qt::DirectConnection);
             QObject::connect(r, &QQuickImageResponse::finished, r, &QObject::deleteLater);
         };
 
         for (int round = 0; round < rounds; ++round) {
-            track(provider.requestImageResponse(deck.renderId(0), QSize(340, 192)), activeTotal);
-            track(provider.requestImageResponse(deck.renderId(1 + round), QSize(340, 192)), activeTotal);
-            track(provider.requestImageResponse(deck.renderId(1 + round), QSize(1280, 720)), activeTotal);
+            track(provider.requestImageResponse(deck.renderId(0), QSize(340, 192)));
+            track(provider.requestImageResponse(deck.renderId(1 + round), QSize(340, 192)));
+            track(provider.requestImageResponse(deck.renderId(1 + round), QSize(1280, 720)));
             auto *cancelled = provider.requestImageResponse(deck.renderId(1 + rounds + round), QSize(340, 192));
-            track(cancelled, activeTotal);
+            track(cancelled);
             cancelled->cancel();
         }
-        if (done->load(std::memory_order_acquire) < activeTotal)
-            loop.exec();
-        QCOMPARE(done->load(std::memory_order_acquire), activeTotal);
+        QTRY_COMPARE_WITH_TIMEOUT(done->load(std::memory_order_acquire), activeTotal, 15000);
         QCOMPARE(wrongThread->load(std::memory_order_relaxed), 0);
 
         provider.shutdown();
-        track(provider.requestImageResponse(deck.renderId(0), QSize(340, 192)), total);
-        if (done->load(std::memory_order_acquire) < total)
-            loop.exec();
-        QCOMPARE(done->load(std::memory_order_acquire), total);
+        track(provider.requestImageResponse(deck.renderId(0), QSize(340, 192)));
+        QTRY_COMPARE(done->load(std::memory_order_acquire), total);
         QCOMPARE(wrongThread->load(std::memory_order_relaxed), 0);
     }
     void benchmarkNavigation() {
