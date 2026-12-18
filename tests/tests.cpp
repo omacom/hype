@@ -49,6 +49,7 @@
 #include <QTextTable>
 #include <QThreadPool>
 #include <QTimer>
+#include <QUrl>
 #include <QVideoFrame>
 #include <QVideoSink>
 #include <QtConcurrentRun>
@@ -2519,6 +2520,10 @@ static void write(const QString &path, const QString &content) {
         QCOMPARE(problems("<Column><Column>Inner</Column></Column>"), QString());
         QCOMPARE(problems("<Column>\n<Column>Inner</Column><!-- note -->\n</Column>"), QString());
         QCOMPARE(problems("<Row>\n    <Column>\n    Inner\n    </Column>\n</Row>"), QString());
+        QCOMPARE(problems("<Column>\nType \\<Column> to start.\n</Column>"), QString());
+        QCOMPARE(problems("<Column>\nType \\</Column> to finish.\n</Column>"), QString());
+        QCOMPARE(problems("<Text>Write \\![](example.png)</Text>"), QString());
+        QVERIFY(problems("<Text>Write \\\\![](example.png)</Text>").contains("Missing image: example.png"));
         QVERIFY(problems("# Title {align=center}\n\n![](gone.png)").contains("Missing image: gone.png"));
         QVERIFY(problems("<Gantt>\n| Task | Start | End |\n| --- | --- | --- |\n"
                          "| A | 2026-13 | 2026-12 |\n</Gantt>")
@@ -2564,6 +2569,16 @@ static void write(const QString &path, const QString &content) {
             return pixels;
         };
         QVERIFY(countColor(draw("# Title {align=center}\n\n![](red.png)"), Qt::red) > 100);
+        QImage wide(4000, 20, QImage::Format_RGB32);
+        wide.fill(Qt::red);
+        QVERIFY(wide.save(dir.filePath("images/wide.png")));
+        Ctx textContext;
+        textContext.base = dir.path();
+        auto textWithImage = makeText("![](wide.png)", {}, textContext);
+        const QImage embedded =
+            textWithImage->resource(QTextDocument::ImageResource, QUrl("wide.png")).value<QImage>();
+        QVERIFY(!embedded.isNull());
+        QVERIFY(embedded.width() <= 3840);
         QVERIFY(countColor(draw("<Steps bold-tone=\"#ff00cc\">\n- **One** and **two**\n</Steps>"),
                            QColor("#ff00cc")) > 10);
         QImage chart(600, 600, QImage::Format_ARGB32_Premultiplied);

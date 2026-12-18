@@ -428,8 +428,10 @@ int matchingClose(const QString &line, const QString &name, int &nested) {
     const QString trimmed = line.trimmed();
     const QString visible = outsideCode(trimmed);
     const QString close = "</" + name + ">";
-    for (int at = visible.indexOf('<'); at >= 0;) {
-        int next = at + 1;
+    for (int at = visible.indexOf('<'), next = 0; at >= 0; at = visible.indexOf('<', next)) {
+        next = at + 1;
+        if (isMarkdownEscaped(visible, at))
+            continue;
         const QStringView tail = QStringView(visible).mid(at);
         if (tail.startsWith(close)) {
             if (!nested)
@@ -443,7 +445,6 @@ int matchingClose(const QString &line, const QString &name, int &nested) {
             if (child.ok)
                 next = trimmed.size() - child.rest.size();
         }
-        at = visible.indexOf('<', next);
     }
     return -1;
 }
@@ -1154,9 +1155,12 @@ void validate(const QVector<Node> &nodes, const Ctx &c, const QStringList &userN
             for (const Item &item : parseItems(n.text))
                 validateIcon(n, item.icon, errors);
         if (type == "Text" || type == "Logos" || type == "Collage") {
-            auto m = markdownImage().globalMatch(outsideCode(n.text));
+            const QString visible = outsideCode(n.text);
+            auto m = markdownImage().globalMatch(visible);
             while (m.hasNext()) {
                 const auto match = m.next();
+                if (type == "Text" && isMarkdownEscaped(visible, match.capturedStart()))
+                    continue;
                 validateImage(n,
                               match.captured(1).isEmpty() ? match.captured(2) : match.captured(1),
                               c, errors);

@@ -517,13 +517,18 @@ QSharedPointer<QTextDocument> makeText(const QString &markdown, const TextStyle 
     auto doc = QSharedPointer<QTextDocument>::create();
     doc->setUndoRedoEnabled(false);
     // Qt's Markdown importer drops images with empty alt text.
-    static const QRegularExpression emptyAlt(R"re((?<!\\)!\[\](?=\())re");
-    const QString fallback = QStringLiteral("Image");
     QString source = markdown;
-    qsizetype added = 0;
-    for (auto it = emptyAlt.globalMatch(outsideCode(markdown)); it.hasNext();) {
-        source.insert(it.next().capturedEnd() - 1 + added, fallback);
-        added += fallback.size();
+    if (markdown.contains("![](")) {
+        static const QRegularExpression emptyAlt(R"re(!\[\](?=\())re");
+        const QString fallback = QStringLiteral("Image");
+        qsizetype added = 0;
+        for (auto it = emptyAlt.globalMatch(outsideCode(markdown)); it.hasNext();) {
+            const auto match = it.next();
+            if (isMarkdownEscaped(markdown, match.capturedStart()))
+                continue;
+            source.insert(match.capturedEnd() - 1 + added, fallback);
+            added += fallback.size();
+        }
     }
     doc->setMarkdown(keepLines(source), QTextDocument::MarkdownDialectGitHub);
     doc->setPageSize(QSizeF(0, 0));
@@ -572,7 +577,10 @@ QSharedPointer<QTextDocument> makeText(const QString &markdown, const TextStyle 
                 const QUrl url(image.name());
                 if (url.isRelative() || url.isLocalFile()) {
                     const QString file = url.isLocalFile() ? url.toLocalFile() : url.path();
-                    doc->addResource(QTextDocument::ImageResource, url, QImage(c.asset(file)));
+                    const QString path = c.asset(file);
+                    const QSize size = imageSizeForCanvas(imageSize(path), QSize(3840, 2160), false);
+                    doc->addResource(QTextDocument::ImageResource, url,
+                                     componentImage(path, size, false));
                 }
                 image.setMaximumWidth(QTextLength(QTextLength::PercentageLength, 100));
                 text.setCharFormat(image);

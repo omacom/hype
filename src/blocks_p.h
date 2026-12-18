@@ -9,10 +9,18 @@
 #include <QRectF>
 #include <QSharedPointer>
 #include <QString>
+#include <QStringView>
 #include <QVariantMap>
 #include <QVector>
 class QPainter;
 class QTextDocument;
+
+inline bool isMarkdownEscaped(QStringView source, qsizetype at) {
+    const qsizetype end = at;
+    while (at > 0 && source[at - 1] == '\\')
+        --at;
+    return (end - at) % 2 != 0;
+}
 
 // The colors for text and marks over a given surface.
 struct Ink {
