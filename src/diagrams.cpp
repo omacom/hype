@@ -37,6 +37,15 @@ QSharedPointer<QTextDocument> words(const QString &markdown, qreal size, const Q
     st.size = size;
     st.ink = ink;
     st.accent = accent;
+    if (!c.boldTone.isEmpty()) {
+        Ink colors = baseInk(c);
+        colors.fg = ink;
+        colors.accent = accent;
+        if (const QColor tone = c.tone(c.boldTone, colors); tone.isValid()) {
+            st.accent = tone;
+            st.boldTone = true;
+        }
+    }
     st.align = align;
     st.heading = heading;
     st.weight = weight;
@@ -416,7 +425,7 @@ void paintChart(Node &n, Ctx &c) {
                 (v >= 0 ? positive : negative) = to;
             }
             const qreal offset = stacked ? 0 : si * (thickness + gap);
-            const qreal a = toAxis(from), b = toAxis(to);
+            const qreal a = toAxis(qBound(low, from, high)), b = toAxis(qBound(low, to, high));
             QRectF r = horizontal ? QRectF(qMin(a, b), start + (band - group) / 2 + offset,
                                            qAbs(b - a), thickness)
                                   : QRectF(start + (band - group) / 2 + offset, qMin(a, b),
@@ -693,8 +702,12 @@ double timeValue(QString text, bool end, int &year, bool *ok, bool *date) {
         return base.daysTo(d) + (end ? 1 : 0);
     }
     if (auto m = ym.match(text); m.hasMatch()) {
-        *date = true;
         d = QDate(m.captured(1).toInt(), m.captured(2).toInt(), 1);
+        if (!d.isValid()) {
+            *ok = false;
+            return 0;
+        }
+        *date = true;
         year = d.year();
         return base.daysTo(end ? d.addMonths(1) : d);
     }
@@ -801,10 +814,18 @@ Schedule schedule(const Node &n) {
     }
     int y = year;
     bool ok, date;
-    if (n.has("start"))
-        s.start = timeValue(n.prop("start"), false, y, &ok, &date);
-    if (n.has("end"))
-        s.end = timeValue(n.prop("end"), true, y, &ok, &date);
+    for (bool end : {false, true}) {
+        const QString bound = end ? "end" : "start";
+        if (!n.has(bound))
+            continue;
+        const QString value = n.prop(bound);
+        (end ? s.end : s.start) = timeValue(value, end, y, &ok, &date);
+        if (!ok) {
+            s.error = "can't read the axis " + bound + " “" + value +
+                      "” as a date, month, quarter or week";
+            return s;
+        }
+    }
     for (const QString &part : n.prop("periods").split(';', Qt::SkipEmptyParts)) {
         const int colon = part.lastIndexOf(':');
         Period period;
@@ -2349,13 +2370,9 @@ QVector<QVector<int>> collageRows(const Node &n, int count) {
         rows = count <= 3 ? 1 : count <= 8 ? 2 : 3;
     rows = qBound(1, rows, qMax(1, count));
     QVector<QVector<int>> result(rows);
-    for (int i = 0, row = 0; i < count; ++i) {
-        // Earlier rows take any extra picture, so the eye starts on the busier row.
-        const int perRow = (count + rows - 1 - row) / (rows - row);
-        result[row] << i;
-        if (result[row].size() >= perRow && row + 1 < rows)
-            ++row;
-    }
+    for (int row = 0, next = 0; row < rows; ++row)
+        for (int i = 0; i < count / rows + (row < count % rows); ++i)
+            result[row] << next++;
     return result;
 }
 qreal collageNatural(const Node &n, qreal w, Ctx &c, QVector<qreal> *heights = nullptr) {

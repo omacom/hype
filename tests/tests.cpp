@@ -2064,6 +2064,8 @@ static void write(const QString &path, const QString &content) {
         QVERIFY(
             problems("periods=\"Now: 10; Then: 5\"").contains("can't read the period “Then: 5”"));
         QVERIFY(problems("axis=\"left\"").contains("axis"));
+        QVERIFY(problems("start=\"2026-13\"").contains("axis start “2026-13”"));
+        QVERIFY(problems("end=\"2026-14\"").contains("axis end “2026-14”"));
         QVERIFY(problems("lane-fill=\"blak\"").contains("unknown color “blak”"));
     }
     void slotsClosedOnTheirLineKeepWhatFollows() {
@@ -2513,6 +2515,14 @@ static void write(const QString &path, const QString &content) {
         QVERIFY(problems("<QR value=\"" + QString(5000, 'x') + "\"/>").contains("too long"));
         QVERIFY(problems("<Video src=\"gone.mp4\"/>").contains("Missing video: gone.mp4"));
         QVERIFY(problems("<Text rotate=\"45\">x</Text>").contains("0, 90, -90"));
+        QCOMPARE(problems("<Column>\n<Column>Inner</Column>\n</Column>"), QString());
+        QCOMPARE(problems("<Column><Column>Inner</Column></Column>"), QString());
+        QCOMPARE(problems("<Column>\n<Column>Inner</Column><!-- note -->\n</Column>"), QString());
+        QCOMPARE(problems("<Row>\n    <Column>\n    Inner\n    </Column>\n</Row>"), QString());
+        QVERIFY(problems("# Title {align=center}\n\n![](gone.png)").contains("Missing image: gone.png"));
+        QVERIFY(problems("<Gantt>\n| Task | Start | End |\n| --- | --- | --- |\n"
+                         "| A | 2026-13 | 2026-12 |\n</Gantt>")
+                    .contains("2026-13"));
 
         Deck deck;
         deck.editSource(
@@ -2537,6 +2547,42 @@ static void write(const QString &path, const QString &content) {
         QVERIFY(nearColor(collage.pixelColor(960, 250), QColor("#ff0000"), 4));
         QVERIFY(nearColor(collage.pixelColor(400, 850), QColor("#0000ff"), 4));
         QVERIFY(nearColor(collage.pixelColor(1500, 850), QColor("#00ff00"), 4));
+        auto draw = [&](const QString &source) {
+            QImage image(960, 540, QImage::Format_ARGB32_Premultiplied);
+            QPainter painter(&image);
+            paintSlide(&painter, image.rect(), source, dir.path(), deck.slidePalette(0));
+            return image;
+        };
+        const QString pictures = "![](red.png)\n![](blue.png)\n![](green.png)\n</Collage>";
+        QCOMPARE(draw("<Collage rows=\"3\">\n" + pictures),
+                 draw("<Collage rows=\"1,1,1\">\n" + pictures));
+        auto countColor = [](const QImage &image, const QColor &color) {
+            int pixels = 0;
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    pixels += nearColor(image.pixelColor(x, y), color, 3);
+            return pixels;
+        };
+        QVERIFY(countColor(draw("# Title {align=center}\n\n![](red.png)"), Qt::red) > 100);
+        QVERIFY(countColor(draw("<Steps bold-tone=\"#ff00cc\">\n- **One** and **two**\n</Steps>"),
+                           QColor("#ff00cc")) > 10);
+        QImage chart(600, 600, QImage::Format_ARGB32_Premultiplied);
+        chart.fill(Qt::white);
+        {
+            QPainter painter(&chart);
+            Ctx c;
+            c.palette = deck.slidePalette(0);
+            c.p = &painter;
+            Node column;
+            column.type = "Chart";
+            column.props = {{"type", "column"}, {"min", "100"}, {"max", "200"}, {"colors", "#ff0000"}};
+            column.text = "| Quarter | Value |\n| --- | --- |\n| First | 150 |";
+            column.rect = QRectF(50, 50, 500, 200);
+            column.ink = baseInk(c);
+            paintDiagram(column, c);
+        }
+        QVERIFY(countColor(chart.copy(50, 50, 500, 200), Qt::red) > 100);
+        QCOMPARE(countColor(chart.copy(0, 250, 600, 350), Qt::red), 0);
         // A QR code has its three finder squares: dark corners inside a white quiet zone.
         const QImage qr = at(1);
         int dark = 0;
@@ -2803,6 +2849,10 @@ static void write(const QString &path, const QString &content) {
         QCOMPARE(starters.size(), 2);
         QCOMPARE(starters[0].toMap()["label"].toString(), QString("Hero · Hello there"));
         QCOMPARE(starters[1].toMap()["label"].toString(), QString("Dot · Spots"));
+        dot = QImage(60, 40, QImage::Format_RGB32);
+        dot.fill(Qt::blue);
+        QVERIFY(dot.save(dir.filePath("kit/images/dot.png")));
+        QVERIFY(deck.templateSlides()[1].toMap()["preview"] != starters[1].toMap()["preview"]);
         QCOMPARE(templates::slideLabel("<Card title=\"x\">\nWords\n</Card>"), QString("Words"));
         QCOMPARE(templates::slideLabel("<Profile image=\"a.png\" name=\"Avery  \nChen\" "
                                        "title=\"Founder\">\nBio\n</Profile>"),

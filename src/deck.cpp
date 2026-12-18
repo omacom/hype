@@ -1687,17 +1687,12 @@ QVariantList Deck::templateSlides() const {
     QVariantList list;
     const auto starters = templates::starterSlides(m_templatePath);
     const QVariantMap colors = slidePalette(qMax(0, m_selected));
-    // A library may hold a hundred slides; their previews name the slide, not its pictures' dates.
     for (int i = 0; i < starters.size(); ++i) {
-        QByteArray bytes;
-        QDataStream stream(&bytes, QIODevice::WriteOnly);
-        stream << starters[i].source << baseDir() << colors;
         list << QVariantMap{
             {"index", i},
             {"label", starters[i].label},
             {"section", starters[i].section},
-            {"preview", QString::fromLatin1(bytes.toBase64(QByteArray::Base64UrlEncoding |
-                                                           QByteArray::OmitTrailingEquals))}};
+            {"preview", encodeRender(starters[i].source, baseDir(), colors)}};
     }
     return list;
 }

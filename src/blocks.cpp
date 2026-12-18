@@ -422,10 +422,30 @@ Header readHeader(const QStringList &lines, int start) {
     return h;
 }
 
-bool opensSame(const QString &trimmed, const QString &name) {
-    const auto m = openTag().match(trimmed);
-    return m.hasMatch() && m.captured(1) == name && !trimmed.endsWith("/>") &&
-           !trimmed.contains("</" + name + ">");
+int matchingClose(const QString &line, const QString &name, int &nested) {
+    if (!line.contains('<'))
+        return -1;
+    const QString trimmed = line.trimmed();
+    const QString visible = outsideCode(trimmed);
+    const QString close = "</" + name + ">";
+    for (int at = visible.indexOf('<'); at >= 0;) {
+        int next = at + 1;
+        const QStringView tail = QStringView(visible).mid(at);
+        if (tail.startsWith(close)) {
+            if (!nested)
+                return line.indexOf(trimmed) + at;
+            --nested;
+            next = at + close.size();
+        } else if (openTag().matchView(tail).hasMatch()) {
+            const Header child = readHeader({trimmed.mid(at)}, 0);
+            if (child.name == name && !child.selfClosing)
+                ++nested;
+            if (child.ok)
+                next = trimmed.size() - child.rest.size();
+        }
+        at = visible.indexOf('<', next);
+    }
+    return -1;
 }
 
 void parseLines(const QStringList &lines, int offset, QVector<Node> &out, QStringList &errors,
@@ -535,7 +555,8 @@ void parseLines(const QStringList &input, int offset, QVector<Node> &out, QStrin
                 continue;
             }
             const QString close = "</" + h.name + ">";
-            const int inlineClose = h.rest.indexOf(close);
+            int nested = 0;
+            const int inlineClose = matchingClose(h.rest, h.name, nested);
             if (inlineClose >= 0) {
                 finishNode(node, {h.rest.left(inlineClose)}, offset + number[h.endLine], errors,
                            depth);
@@ -550,27 +571,20 @@ void parseLines(const QStringList &input, int offset, QVector<Node> &out, QStrin
                 inner << h.rest;
                 innerStart = number[h.endLine];
             }
-            int nested = 0, j = h.endLine + 1;
+            int j = h.endLine + 1;
             bool closed = false;
             FenceState innerFence;
             for (; j < lines.size(); ++j) {
-                const QString t = lines[j].trimmed();
                 if (innerFence.step(lines[j])) {
                     inner << lines[j];
                     continue;
                 }
-                if (opensSame(t, h.name))
-                    ++nested;
-                if (t.contains(close)) {
-                    if (!nested) {
-                        const int at = lines[j].indexOf(close);
-                        if (!lines[j].left(at).trimmed().isEmpty())
-                            inner << lines[j].left(at);
-                        continueWith(j, lines[j].mid(at + close.size()));
-                        closed = true;
-                        break;
-                    }
-                    --nested;
+                if (const int at = matchingClose(lines[j], h.name, nested); at >= 0) {
+                    if (!lines[j].left(at).trimmed().isEmpty())
+                        inner << lines[j].left(at);
+                    continueWith(j, lines[j].mid(at + close.size()));
+                    closed = true;
+                    break;
                 }
                 inner << lines[j];
             }
@@ -1067,8 +1081,6 @@ const QRegularExpression &markdownImage() {
 void validate(const QVector<Node> &nodes, const Ctx &c, const QStringList &userNames,
               QStringList &errors) {
     for (const Node &n : nodes) {
-        if (n.type == "Text" && n.props.isEmpty())
-            continue;
         const QString type = canonical(n.type);
         const auto spec = specs().constFind(type);
         const QString where = "<" + n.type + "> on slide line " + QString::number(n.line);
@@ -1141,8 +1153,8 @@ void validate(const QVector<Node> &nodes, const Ctx &c, const QStringList &userN
             type == "Cycle" || type == "Funnel" || type == "Venn")
             for (const Item &item : parseItems(n.text))
                 validateIcon(n, item.icon, errors);
-        if (type == "Logos" || type == "Collage") {
-            auto m = markdownImage().globalMatch(n.text);
+        if (type == "Text" || type == "Logos" || type == "Collage") {
+            auto m = markdownImage().globalMatch(outsideCode(n.text));
             while (m.hasNext()) {
                 const auto match = m.next();
                 validateImage(n,

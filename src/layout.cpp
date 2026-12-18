@@ -516,7 +516,16 @@ static QString keepLines(const QString &markdown) {
 QSharedPointer<QTextDocument> makeText(const QString &markdown, const TextStyle &st, Ctx &c) {
     auto doc = QSharedPointer<QTextDocument>::create();
     doc->setUndoRedoEnabled(false);
-    doc->setMarkdown(keepLines(markdown), QTextDocument::MarkdownDialectGitHub);
+    // Qt's Markdown importer drops images with empty alt text.
+    static const QRegularExpression emptyAlt(R"re((?<!\\)!\[\](?=\())re");
+    const QString fallback = QStringLiteral("Image");
+    QString source = markdown;
+    qsizetype added = 0;
+    for (auto it = emptyAlt.globalMatch(outsideCode(markdown)); it.hasNext();) {
+        source.insert(it.next().capturedEnd() - 1 + added, fallback);
+        added += fallback.size();
+    }
+    doc->setMarkdown(keepLines(source), QTextDocument::MarkdownDialectGitHub);
     doc->setPageSize(QSizeF(0, 0));
     doc->setDocumentMargin(0);
     const qreal size = c.type(st.size);
@@ -558,6 +567,17 @@ QSharedPointer<QTextDocument> makeText(const QString &markdown, const TextStyle 
             text.setPosition(fragment.position());
             text.setPosition(fragment.position() + fragment.length(), QTextCursor::KeepAnchor);
             const QTextCharFormat existing = fragment.charFormat();
+            if (existing.isImageFormat()) {
+                auto image = existing.toImageFormat();
+                const QUrl url(image.name());
+                if (url.isRelative() || url.isLocalFile()) {
+                    const QString file = url.isLocalFile() ? url.toLocalFile() : url.path();
+                    doc->addResource(QTextDocument::ImageResource, url, QImage(c.asset(file)));
+                }
+                image.setMaximumWidth(QTextLength(QTextLength::PercentageLength, 100));
+                text.setCharFormat(image);
+                continue;
+            }
             QTextCharFormat cf;
             const bool code = existing.fontFixedPitch() ||
                               existing.fontFamilies().toStringList().contains("monospace");
