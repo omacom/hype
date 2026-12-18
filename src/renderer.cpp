@@ -679,12 +679,10 @@ static void sizeSlideText(QTextDocument &doc, const QVariantMap &palette, qreal 
     // A null page size suspends layout while every format below changes; the
     // final setTextWidth lays the document out once instead of once per run.
     doc.setPageSize(QSizeF(0, 0));
-    QFont font(palette.value("font", "JetBrains Mono").toString());
+    const QString codeFamily = QStringLiteral("JetBrains Mono");
+    QFont font(palette.value("font", codeFamily).toString());
     font.setPixelSize(qRound(fontSize));
     font.setHintingPreference(QFont::PreferNoHinting);
-    QFont codeFont("JetBrains Mono");
-    codeFont.setPixelSize(qRound(fontSize));
-    codeFont.setHintingPreference(QFont::PreferNoHinting);
     doc.setDefaultFont(font);
     doc.setDocumentMargin(0);
     QTextOption option;
@@ -722,10 +720,8 @@ static void sizeSlideText(QTextDocument &doc, const QVariantMap &palette, qreal 
             text.setPosition(fragment.position());
             text.setPosition(fragment.position() + fragment.length(), QTextCursor::KeepAnchor);
             QTextCharFormat cf;
-            QFont f = codeBlock ? codeFont : font;
-            f.setPixelSize(qRound(fontSize * (level == 1 ? 1.8 : level ? 1.25 : 1.0)));
-            cf.setProperty(QTextFormat::FontPixelSize, f.pixelSize());
-            cf.setFontFamilies({f.family()});
+            cf.setProperty(QTextFormat::FontPixelSize, qRound(fontSize * (level == 1 ? 1.8 : level ? 1.25 : 1.0)));
+            cf.setFontFamilies({codeBlock ? codeFamily : font.family()});
             // Qt drops both heading weight and its relative size at inline
             // formatting boundaries. The relative size overrides FontPixelSize
             // during layout, so restore both to preserve the existing heading
