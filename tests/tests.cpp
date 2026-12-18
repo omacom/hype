@@ -53,6 +53,7 @@
 #include <QMap>
 #include <QRegularExpression>
 #include <QSet>
+#ifdef HYPE_HAVE_GUI_PRIVATE
 #include <private/qguiapplication_p.h>
 #include <qpa/qplatformtheme.h>
 
@@ -83,6 +84,7 @@ class SwappedLineKeysTheme : public QPlatformTheme {
   private:
     QPlatformTheme *base;
 };
+#endif
 
 class TestFilePortal : public QDBusVirtualObject {
   public:
@@ -2508,6 +2510,9 @@ static void write(const QString &path, const QString &content) {
     void caretEdgesFollowThePlatformTheme() {
         if (qEnvironmentVariable("HYPE_GUI_TESTS") == "0")
             QSKIP("HYPE_GUI_TESTS=0 skips the window-level tests");
+#ifndef HYPE_HAVE_GUI_PRIVATE
+        QFAIL("This test needs Qt6::GuiPrivate, the private Gui headers");
+#else
         QQuickStyle::setStyle("Basic");
         qmlRegisterType<SlideItem>("Hype", 1, 0, "SlideCanvas");
         qmlRegisterType<AppTheme>("Hype", 1, 0, "AppTheme");
@@ -2570,6 +2575,7 @@ static void write(const QString &path, const QString &content) {
         auto sourceEditor = window->findChild<QQuickItem *>("sourceEditor");
         QVERIFY(sourceEditor && sourceEditor->isVisible());
         checkEdges(sourceEditor);
+#endif
     }
     void visualOperations() {
         if (qEnvironmentVariable("HYPE_GUI_TESTS") == "0")
