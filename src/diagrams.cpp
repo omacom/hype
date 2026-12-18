@@ -115,7 +115,7 @@ ChartData chartData(const Node &n) {
         return d;
     }
     for (int col = 1; col < table.header.size(); ++col)
-        d.series.append({plainText(table.header[col]), {}, {}});
+        d.series.append(Series{plainText(table.header[col]), {}, {}});
     for (const QStringList &row : table.rows) {
         d.categories << plainText(row.value(0));
         for (int col = 1; col < table.header.size(); ++col) {

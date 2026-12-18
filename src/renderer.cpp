@@ -285,7 +285,7 @@ static Media readMedia(const QString &source, const QString &base) {
             } else if (trimmed.startsWith("## ") && !result.heading.isEmpty() &&
                        result.footer.isEmpty() &&
                        (result.gallery.isEmpty() || !result.gallery.last().file.isEmpty())) {
-                result.gallery.append({trimmed.mid(3).trimmed(), {}, {}});
+                result.gallery.append(GalleryItem{trimmed.mid(3).trimmed(), {}, {}});
             } else if (image.hasMatch() && image.capturedStart() == 0 &&
                        image.capturedLength() == trimmed.size() && !result.gallery.isEmpty() &&
                        result.gallery.last().file.isEmpty() && result.footer.isEmpty()) {
