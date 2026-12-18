@@ -57,10 +57,11 @@ int main(int argc, char **argv) {
     }
     if (windowless)
         qputenv("QT_QPA_PLATFORM", "offscreen");
+    // Let Qt register the desktop ID before the startup font lookup calls the portal.
+    QGuiApplication::setDesktopFileName(qEnvironmentVariable("HYPE_DESKTOP_FILE", "hype"));
     QGuiApplication app(argc, argv);
     app.setApplicationName("hype");
     app.setApplicationVersion(HYPE_VERSION);
-    app.setDesktopFileName(qEnvironmentVariable("HYPE_DESKTOP_FILE", "hype"));
     if (command)
         return runCli(app.arguments());
     QCommandLineParser args;
