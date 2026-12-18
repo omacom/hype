@@ -144,6 +144,15 @@ class ExportTests(unittest.TestCase):
             # draws it; a video with words over it starts lower.
             self.assertAlmostEqual(y / 6858000 * 1080, 200, delta=2)
 
+    def test_title_video_keeps_the_text_over_the_movie(self):
+        self.movie(size='640x360')
+        self.export('# Above the video\n\nText over the video.\n\n![layout=title](demo.mp4)\n')
+        with zipfile.ZipFile(self.output) as archive:
+            pictures, movie, _, _, _, _ = self.movie_box(archive)
+            self.assertIn('ppt/media/overlay1.png', archive.namelist())
+            self.assertEqual(len(pictures), 3)
+            self.assertEqual(pictures.index(movie), 1)
+
     def test_video_in_a_definition_plays_where_its_component_puts_it(self):
         self.movie(size='640x360')
         self.export('<Define name="Demo" src="">\n<Row>\n<Video src="{src}" aspect="16:9"/>\n'

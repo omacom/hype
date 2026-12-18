@@ -1853,11 +1853,12 @@ bool isComposedSlide(const QString &source, const QVariantMap &palette) {
     const QString frame = slideFrame(source, palette);
     if (frame.isEmpty() || palette.value("template_id").toString().isEmpty())
         return false;
-    // Plain text slides take the frame; picture, gallery and cloud slides keep their layouts.
+    // Plain text slides take the frame; slides with drawings or media keep their layouts.
     const QString layout = slideProperty(source, "layout");
     if (!layout.isEmpty())
         return false;
-    return !markdownImage().match(outsideCode(blankComments(source), true)).hasMatch();
+    return !markdownImage().match(outsideCode(blankComments(source), true)).hasMatch() &&
+           !parseMedia(source, {}).svgBlocks;
 }
 
 QStringList composedProblems(const QString &source, const QString &base,
@@ -1967,6 +1968,11 @@ const Node *findType(const QVector<Node> &nodes, const QString &type) {
     }
     return nullptr;
 }
+const Node *findVideo(const Composition &slide) {
+    if (const Node *video = findType(slide.flow, "Video"))
+        return video;
+    return findType(slide.overlays, "Video");
+}
 } // namespace
 
 void paintComposed(QPainter *p, const QString &source, const QString &base,
@@ -1981,9 +1987,7 @@ void paintComposed(QPainter *p, const QString &source, const QString &base,
     if (overVideo) {
         // What lies over the slide's video, for a player to show beneath: the slide is drawn
         // with the video cut out of it, and all that is kept is the video's own box.
-        c.live = findType(slide.flow, "Video");
-        if (!c.live)
-            c.live = findType(slide.overlays, "Video");
+        c.live = findVideo(slide);
         if (!c.live)
             return;
         paintComposition(slide, c);
@@ -2076,9 +2080,7 @@ QMap<QString, QString> definedVideo(const QString &source, const QString &base,
         return *found;
     Ctx c = context(base, palette);
     Composition slide = compose(source, palette, c);
-    const Node *video = findType(slide.flow, "Video");
-    if (!video)
-        video = findType(slide.overlays, "Video");
+    const Node *video = findVideo(slide);
     const QMap<QString, QString> props = video ? video->props : QMap<QString, QString>();
     cache.insert(key, new QMap<QString, QString>(props));
     return props;
@@ -2088,9 +2090,7 @@ QRectF componentMediaBox(const QString &source, const QString &base, const QVari
     Ctx c = context(base, palette);
     Composition slide = compose(source, palette, c);
     fitSlide(slide, c, source, base, palette);
-    const Node *video = findType(slide.flow, "Video");
-    if (!video)
-        video = findType(slide.overlays, "Video");
+    const Node *video = findVideo(slide);
     return video ? video->rect : QRectF();
 }
 

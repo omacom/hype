@@ -1429,6 +1429,12 @@ static void write(const QString &path, const QString &content) {
         QFile file(tmp.path() + "/talk.pdf");
         QVERIFY(file.open(QIODevice::ReadOnly));
         QVERIFY(!file.readAll().contains("/Subtype /Image"));
+        write(tmp.filePath("frame.md"),
+              "---\nframe: Frame\ncolor_accent: \"#e0af68\"\n---\n\n"
+              "<Define name=\"Frame\">\n{children}\n</Define>\n");
+        write(tmp.filePath("framed.md"), "---\ntemplate: frame.md\n---\n\n" + chart);
+        QVERIFY(deck.loadPath(tmp.filePath("framed.md")));
+        QCOMPARE(renderSlide(deck, 0).pixelColor(960, 600), QColor("#e0af68"));
     }
     void mediaDefaultsAndDirectives() {
         auto m = parseMedia("![](<City at night.JPG>)\n\n# Hello", "/tmp/deck");
@@ -5549,6 +5555,14 @@ static void write(const QString &path, const QString &content) {
         before = d.renderId(1);
         changes.clear();
         picture("kit/images/cases/late.png", Qt::blue, 80);
+        QTRY_VERIFY(changes.count() > 0);
+        QVERIFY(d.renderId(1) != before);
+        picture("kit/images/cases/component.png", Qt::red, 40);
+        d.editSlide("<Image src=\"cases/component.png\"/>\n");
+        QTest::qWait(1700);
+        before = d.renderId(1);
+        changes.clear();
+        picture("kit/images/cases/component.png", Qt::blue, 80);
         QTRY_VERIFY(changes.count() > 0);
         QVERIFY(d.renderId(1) != before);
     }

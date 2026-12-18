@@ -1015,17 +1015,20 @@ void Deck::watchMedia() {
         for (const QString &name : dir.entryList(QDir::Files))
             paths.append(dir.absoluteFilePath(name));
     }
-    const QString own = baseDir() + '/';
-    for (const auto &slide : std::as_const(m_parsed.slides)) {
-        if (hasComponents(slide.source))
-            continue;
-        const Media media = parseMedia(slide.source, baseDir(), colors);
-        QStringList named{media.path, media.poster};
-        for (const GalleryItem &item : media.gallery)
-            named << item.path;
+    const QString base = baseDir();
+    for (int i = 0; i < count(); ++i) {
+        const QString source = slide(i);
+        QStringList named;
+        if (isComposedSlide(source, colors)) {
+            named = componentAssets(source, base, slidePalette(i));
+        } else {
+            const Media media = parseMedia(source, base, colors);
+            named = QStringList{media.path, media.poster};
+            for (const GalleryItem &item : media.gallery)
+                named << item.path;
+        }
         for (const QString &path : std::as_const(named)) {
-            if (path.isEmpty() || path.startsWith(own) || path.startsWith(":/") ||
-                !QFileInfo::exists(path))
+            if (path.isEmpty() || path.startsWith(":/") || !QFileInfo::exists(path))
                 continue;
             for (const QString &watch : {QFileInfo(path).absolutePath(), path})
                 if (!paths.contains(watch))
@@ -2167,12 +2170,17 @@ bool Deck::renderImages(const QString &directory, int width, bool powerPoint,
                 entry["muted"] = true;
             }
         }
-        // What lies over the video is drawn again on top of the player: the text of a
-        // slide the video fills, and whatever a component layout sets over its video.
-        if (media.video && (media.span || composed)) {
+        const bool titleOverlay = media.layout == "title" &&
+                                  (!media.text.trimmed().isEmpty() || media.overlay > 0);
+        if (media.video && (media.span || composed || titleOverlay)) {
             QImage overlay(width, width * 9 / 16, QImage::Format_ARGB32_Premultiplied);
             overlay.fill(Qt::transparent);
             QPainter op(&overlay);
+            if (titleOverlay && !media.span) {
+                const auto scale = QTransform::fromScale(overlay.width() / 1920.0,
+                                                         overlay.height() / 1080.0);
+                op.setClipRect(scale.mapRect(mediaRect(media)));
+            }
             paintSlide(&op, overlay.rect(), slide(i), baseDir(), slidePalette(i), nullptr, true);
             op.end();
             QString name = QString("overlay-%1.png").arg(i + 1);
