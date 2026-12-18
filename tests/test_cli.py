@@ -263,14 +263,21 @@ class CliTests(unittest.TestCase):
         self.assertIn('help components', self.hype('help').stdout)
 
     def test_new_starts_from_a_template(self):
+        theme = Path(self.env['XDG_STATE_HOME']) / 'omarchy/current/theme.name'
+        theme.parent.mkdir(parents=True)
+        theme.write_text('paper\n')
         template = self.root / 'talk/templates/brand/template.md'
         template.parent.mkdir(parents=True)
-        template.write_text('---\ncolor_accent: "#123456"\nframe: Frame\n---\n\n'
+        template.write_text('---\ncolor_accent: "#123456"\nfont: "Liberation Serif"\nframe: Frame\n---\n\n'
                             '<Define name="Frame">\n<Place at="bottom" inset="0" height="8" fill="accent"/>\n{children}\n</Define>\n')
-        self.hype('new', self.deck, '--template', 'brand')
+        self.hype('new', self.deck, '--template', 'brand', '--font', 'JetBrains Mono')
         text = self.deck.read_text()
         self.assertIn('template: "brand"', text)
+        self.assertIn('font: "JetBrains Mono"', text)
         self.assertNotIn('color_background', text)
+        themed = self.deck.with_name('themed.md')
+        self.hype('new', themed, '--template', 'brand', '--theme', 'paper')
+        self.assertIn('color_background: "#ffffff"', themed.read_text())
         self.assertEqual(json.loads(self.hype('check', self.deck, '--json').stdout)['problems'], [])
         self.assertIn('not found', self.hype('new', self.root / 'other/p.md', '--template', 'nope', code=1).stderr)
         template.write_text('<Define name="Card">\nx\n</Define>\n')

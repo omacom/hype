@@ -509,26 +509,19 @@ int create(const QStringList &arguments) {
         if (pack.path.isEmpty())
             return fail(pack.error);
     }
-    // Choosing a theme also records its colors, so the file renders the same anywhere.
-    // A template brings its own colors instead.
+    if (!templateName.isEmpty())
+        deck.chooseTemplate(templateName);
     if (templateName.isEmpty() || !theme.isEmpty())
         deck.chooseTheme(theme.isEmpty() ? deck.themeName() : theme);
-    if (!font.isEmpty() && font != deck.fontName())
-        deck.editSource(setScalar(parseDeck(deck.source()).header, "font", font) +
-                        deck.source().mid(parseDeck(deck.source()).header.size()));
     // talk/presentation.md is named for its folder.
     const QFileInfo named(path);
     const QString title = command.parser.isSet("title")           ? command.parser.value("title")
                           : named.fileName() == "presentation.md" ? named.absoluteDir().dirName()
                                                                   : named.completeBaseName();
-    auto parsed = parseDeck(deck.source());
+    const auto parsed = parseDeck(deck.source());
     QString header = setScalar(parsed.header, "title", title);
-    if (!templateName.isEmpty()) {
-        if (theme.isEmpty())
-            header = setScalar(header, "theme", "");
-        header.remove(QRegularExpression("^theme: *\"?\"?\n", QRegularExpression::MultilineOption));
-        header = setScalar(header, "template", templateName);
-    }
+    if (!font.isEmpty())
+        header = setScalar(header, "font", font);
     const QString source = header + "\n# " + title + "\n";
     const QDir directory = QFileInfo(path).absoluteDir();
     if (!directory.mkpath("images") || !directory.mkpath("videos"))
