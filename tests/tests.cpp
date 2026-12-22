@@ -4522,6 +4522,17 @@ static void write(const QString &path, const QString &content) {
         QCOMPARE(render(cr), render(explicitBreaks));
         QCOMPARE(render("`one`\n`two`"), render("`one`\\\n`two`"));
     }
+    void at2xFileKeepsItsPixels() {
+        QTemporaryDir tmp;
+        QImage image(40, 20, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        const QString path = tmp.path() + "/map@2x.jpg";
+        QVERIFY(image.save(path));
+        const QImage loaded = readSizedImage(path, {}, false);
+        QCOMPARE(loaded.devicePixelRatio(), 1.0);
+        QCOMPARE(loaded.size(), QSize(40, 20));
+    }
+
     void svgStaysSharp() {
         QTemporaryDir tmp;
         QVERIFY(QDir().mkpath(tmp.path() + "/images"));
