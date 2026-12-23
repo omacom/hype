@@ -109,12 +109,14 @@ ParsedDeck parseDeck(const QString &source) {
     return result;
 }
 QString scalar(const QString &header, const QString &key, const QString &fallback) {
-    QRegularExpression re("^" + QRegularExpression::escape(key) + ":\\s*([^\\r\\n]*)$",
+    QRegularExpression re("^" + QRegularExpression::escape(key) + ":[ \\t]*([^\\r\\n]*)$",
                           QRegularExpression::MultilineOption);
     auto m = re.match(header);
     if (!m.hasMatch())
         return fallback;
     QString value = m.captured(1).trimmed();
+    if (value.isEmpty())
+        return fallback;
     if (value.startsWith('"') && value.endsWith('"')) {
         auto doc = QJsonDocument::fromJson(("[" + value + "]").toUtf8());
         if (doc.isArray() && doc.array().size())

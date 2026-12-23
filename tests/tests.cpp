@@ -1174,6 +1174,7 @@ static void write(const QString &path, const QString &content) {
         QCOMPARE(parsed.slides.size(), 3);
         QVERIFY(parsed.error.isEmpty());
         QCOMPARE(scalar(parsed.header, "title"), "Test");
+        QCOMPARE(scalar("---\ntitle:\ntheme: nord\n---\n", "title", "Untitled"), "Untitled");
         QVERIFY(parsed.slides[1].source.contains("---"));
         for (auto &s : parsed.slides)
             QCOMPARE(source.mid(s.start, s.end - s.start), s.source);
