@@ -109,7 +109,7 @@ ParsedDeck parseDeck(const QString &source) {
     return result;
 }
 QString scalar(const QString &header, const QString &key, const QString &fallback) {
-    QRegularExpression re("^" + QRegularExpression::escape(key) + ":[ \\t]*([^\\r\\n]*)$",
+    QRegularExpression re("^" + QRegularExpression::escape(key) + ":([^\\r\\n]*)$",
                           QRegularExpression::MultilineOption);
     auto m = re.match(header);
     if (!m.hasMatch())
