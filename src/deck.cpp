@@ -179,6 +179,17 @@ static QString starterSource(const QMap<QString, QString> &themes) {
         name = "tokyo-night";
     return themedHeader(QString(), name, themes.value(name)) + "\n# " + tr("Your next idea") + "\n";
 }
+// Bytes that aren't UTF-8 show as U+FFFD, and saving would write that over what
+// they were. Such a presentation still opens, but its file is left alone.
+static bool isUtf8(const QByteArray &bytes) {
+    // Stateless, or a character cut off at the end isn't reported.
+    QStringDecoder decoder(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
+    const QString text = decoder.decode(bytes);
+    return !decoder.hasError();
+}
+static QString notUtf8() {
+    return Deck::tr("This file isn't UTF-8 text, so Hype won't save over it. Use Save As to make a copy.");
+}
 Deck::Deck(QObject *parent, const QString &exportProgram) : QAbstractListModel(parent),
     m_exportProgram(exportProgram.isEmpty() ? QCoreApplication::applicationFilePath() : exportProgram) {
     discoverThemes();
@@ -217,7 +228,8 @@ Deck::Deck(QObject *parent, const QString &exportProgram) : QAbstractListModel(p
         if (disk != m_saved) {
             if (!dirty()) {
                 reloadExternal(disk);
-                noteEncoding(bytes);
+                if (!isUtf8(bytes))
+                    setStatus(notUtf8());
             } else {
                 m_externalChange = true;
                 setStatus(tr("Changed on disk. Save a copy or reopen to reload."));
@@ -734,16 +746,6 @@ bool Deck::reopenLastPresentation() {
     setStatus(tr("The last presentation is missing. Use Save As to recover it to a new file."));
     return false;
 }
-// Bytes that aren't UTF-8 show as U+FFFD, and saving would write that over what
-// they were. The presentation still opens, but its file is left alone.
-void Deck::noteEncoding(const QByteArray &bytes) {
-    // Stateless, or a character cut off at the end isn't reported.
-    QStringDecoder decoder(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
-    const QString text = decoder.decode(bytes);
-    m_notUtf8 = decoder.hasError();
-    if (m_notUtf8)
-        setStatus(tr("This file isn't UTF-8 text, so Hype won't save over it. Use Save As to make a copy."));
-}
 bool Deck::loadPath(const QString &path, bool remember) {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) {
@@ -761,7 +763,8 @@ bool Deck::loadPath(const QString &path, bool remember) {
     watch();
     notifyChanged();
     setStatus(tr("Opened %1").arg(title()));
-    noteEncoding(bytes);
+    if (!isUtf8(bytes))
+        setStatus(notUtf8());
     if (remember)
         rememberPresentation(m_path);
     recoverDraft();
@@ -792,10 +795,6 @@ bool Deck::savePath(const QString &path) {
         setStatus(tr("File changed on disk. Use Save As to keep both versions."));
         return false;
     }
-    if (QFileInfo(path).absoluteFilePath() == m_path && m_notUtf8) {
-        setStatus(tr("This file isn't UTF-8 text, so Hype won't save over it. Use Save As to make a copy."));
-        return false;
-    }
     QByteArray previous;
     if (QFile::exists(path)) {
         QFile disk(path);
@@ -811,6 +810,10 @@ bool Deck::savePath(const QString &path) {
         if (QFileInfo(path).absoluteFilePath() == m_path && QString::fromUtf8(previous) != m_saved) {
             m_externalChange = true;
             setStatus(tr("File changed on disk. Save a copy or reopen."));
+            return false;
+        }
+        if (QFileInfo(path).absoluteFilePath() == m_path && !isUtf8(previous)) {
+            setStatus(notUtf8());
             return false;
         }
     }
@@ -840,7 +843,6 @@ bool Deck::savePath(const QString &path) {
     m_path = QFileInfo(path).absoluteFilePath();
     m_saved = m_source;
     m_externalChange = false;
-    m_notUtf8 = false;
     watch();
     notifyChanged();
     setStatus(tr("Saved"));
@@ -996,7 +998,6 @@ void Deck::newDeck() {
     m_path.clear();
     m_saved.clear();
     m_externalChange = false;
-    m_notUtf8 = false;
     apply(starterSource(m_themes), 0);
     m_undo.clear();
     m_redo.clear();

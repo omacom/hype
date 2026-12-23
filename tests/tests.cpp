@@ -1429,6 +1429,16 @@ static void write(const QString &path, const QString &content) {
         QTRY_COMPARE(deck.slideText(), "# Fixed");
         deck.editSlide("# Saved again");
         QVERIFY(deck.savePath(good));
+        // Bytes that show as the same text still count, either way round.
+        const QByteArray replacement = "# Caf\xef\xbf\xbd\n";
+        writeBytes(good, replacement);
+        QVERIFY(deck.loadPath(good));
+        deck.editSlide("# Mine");
+        writeBytes(good, latin1);
+        QVERIFY(!deck.savePath(good));
+        QCOMPARE(readBytes(good), latin1);
+        writeBytes(good, replacement);
+        QVERIFY(deck.savePath(good));
     }
     void inlineSvg() {
         const QString chart = "# Growth\n\n```svg\n<svg viewBox=\"0 0 200 100\">\n"
