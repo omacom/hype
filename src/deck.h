@@ -191,6 +191,7 @@ class Deck : public QAbstractListModel {
     QTimer m_reloadTimer, m_mediaTimer;
     QString m_notifiedFont;
     bool m_externalChange = false;
+    bool m_notUtf8 = false;
     QString m_recoveryDirectory, m_checkpointSource, m_checkpointPath;
     QTimer m_autosaveTimer, m_autosaveDeadline;
     bool m_recovering = false;
@@ -224,4 +225,5 @@ class Deck : public QAbstractListModel {
     void watchMedia();
     void notifyChanged();
     void reloadExternal(const QString &disk);
+    void noteEncoding(const QByteArray &bytes);
 };

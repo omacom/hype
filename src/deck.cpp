@@ -29,6 +29,7 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QStringDecoder>
 #include <QSet>
 #include <QScopeGuard>
 #include <QSettings>
@@ -211,10 +212,12 @@ Deck::Deck(QObject *parent, const QString &exportProgram) : QAbstractListModel(p
             setStatus(tr("Presentation changed or was removed outside Hype."));
             return;
         }
-        const QString disk = QString::fromUtf8(file.readAll());
+        const QByteArray bytes = file.readAll();
+        const QString disk = QString::fromUtf8(bytes);
         if (disk != m_saved) {
             if (!dirty()) {
                 reloadExternal(disk);
+                noteEncoding(bytes);
             } else {
                 m_externalChange = true;
                 setStatus(tr("Changed on disk. Save a copy or reopen to reload."));
@@ -731,13 +734,24 @@ bool Deck::reopenLastPresentation() {
     setStatus(tr("The last presentation is missing. Use Save As to recover it to a new file."));
     return false;
 }
+// Bytes that aren't UTF-8 show as U+FFFD, and saving would write that over what
+// they were. The presentation still opens, but its file is left alone.
+void Deck::noteEncoding(const QByteArray &bytes) {
+    // Stateless, or a character cut off at the end isn't reported.
+    QStringDecoder decoder(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
+    const QString text = decoder.decode(bytes);
+    m_notUtf8 = decoder.hasError();
+    if (m_notUtf8)
+        setStatus(tr("This file isn't UTF-8 text, so Hype won't save over it. Use Save As to make a copy."));
+}
 bool Deck::loadPath(const QString &path, bool remember) {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) {
         setStatus(f.errorString());
         return false;
     }
-    QString s = QString::fromUtf8(f.readAll());
+    const QByteArray bytes = f.readAll();
+    QString s = QString::fromUtf8(bytes);
     m_path = QFileInfo(path).absoluteFilePath();
     apply(s, 0, false);
     m_saved = s;
@@ -747,6 +761,7 @@ bool Deck::loadPath(const QString &path, bool remember) {
     watch();
     notifyChanged();
     setStatus(tr("Opened %1").arg(title()));
+    noteEncoding(bytes);
     if (remember)
         rememberPresentation(m_path);
     recoverDraft();
@@ -775,6 +790,10 @@ bool Deck::savePath(const QString &path) {
         return false;
     if (QFileInfo(path).absoluteFilePath() == m_path && m_externalChange) {
         setStatus(tr("File changed on disk. Use Save As to keep both versions."));
+        return false;
+    }
+    if (QFileInfo(path).absoluteFilePath() == m_path && m_notUtf8) {
+        setStatus(tr("This file isn't UTF-8 text, so Hype won't save over it. Use Save As to make a copy."));
         return false;
     }
     QByteArray previous;
@@ -821,6 +840,7 @@ bool Deck::savePath(const QString &path) {
     m_path = QFileInfo(path).absoluteFilePath();
     m_saved = m_source;
     m_externalChange = false;
+    m_notUtf8 = false;
     watch();
     notifyChanged();
     setStatus(tr("Saved"));
@@ -976,6 +996,7 @@ void Deck::newDeck() {
     m_path.clear();
     m_saved.clear();
     m_externalChange = false;
+    m_notUtf8 = false;
     apply(starterSource(m_themes), 0);
     m_undo.clear();
     m_redo.clear();
