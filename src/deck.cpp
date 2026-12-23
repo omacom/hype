@@ -29,7 +29,6 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
-#include <QStringDecoder>
 #include <QSet>
 #include <QScopeGuard>
 #include <QSettings>
@@ -179,16 +178,8 @@ static QString starterSource(const QMap<QString, QString> &themes) {
         name = "tokyo-night";
     return themedHeader(QString(), name, themes.value(name)) + "\n# " + tr("Your next idea") + "\n";
 }
-// Bytes that aren't UTF-8 show as U+FFFD, and saving would write that over what
-// they were. Such a presentation still opens, but its file is left alone.
-static bool isUtf8(const QByteArray &bytes) {
-    // Stateless, or a character cut off at the end isn't reported.
-    QStringDecoder decoder(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
-    const QString text = decoder.decode(bytes);
-    return !decoder.hasError();
-}
 static QString notUtf8() {
-    return Deck::tr("This file isn't UTF-8 text, so Hype won't save over it. Use Save As to make a copy.");
+    return tr("This file isn't UTF-8 text, so Hype won't save over it. Use Save As to make a copy.");
 }
 Deck::Deck(QObject *parent, const QString &exportProgram) : QAbstractListModel(parent),
     m_exportProgram(exportProgram.isEmpty() ? QCoreApplication::applicationFilePath() : exportProgram) {
@@ -228,7 +219,7 @@ Deck::Deck(QObject *parent, const QString &exportProgram) : QAbstractListModel(p
         if (disk != m_saved) {
             if (!dirty()) {
                 reloadExternal(disk);
-                if (!isUtf8(bytes))
+                if (!bytes.isValidUtf8())
                     setStatus(notUtf8());
             } else {
                 m_externalChange = true;
@@ -762,9 +753,7 @@ bool Deck::loadPath(const QString &path, bool remember) {
     m_externalChange = false;
     watch();
     notifyChanged();
-    setStatus(tr("Opened %1").arg(title()));
-    if (!isUtf8(bytes))
-        setStatus(notUtf8());
+    setStatus(bytes.isValidUtf8() ? tr("Opened %1").arg(title()) : notUtf8());
     if (remember)
         rememberPresentation(m_path);
     recoverDraft();
@@ -812,7 +801,7 @@ bool Deck::savePath(const QString &path) {
             setStatus(tr("File changed on disk. Save a copy or reopen."));
             return false;
         }
-        if (QFileInfo(path).absoluteFilePath() == m_path && !isUtf8(previous)) {
+        if (QFileInfo(path).absoluteFilePath() == m_path && !previous.isValidUtf8()) {
             setStatus(notUtf8());
             return false;
         }
