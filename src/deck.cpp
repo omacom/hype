@@ -122,7 +122,7 @@ QString scalar(const QString &header, const QString &key, const QString &fallbac
         if (doc.isArray() && doc.array().size())
             return doc.array()[0].toString();
     }
-    if (value.startsWith('\'') && value.endsWith('\''))
+    if (value.size() >= 2 && value.startsWith('\'') && value.endsWith('\''))
         return value.mid(1, value.size() - 2).replace("''", "'");
     return value;
 }
