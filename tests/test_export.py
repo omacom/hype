@@ -51,7 +51,7 @@ class ExportTests(unittest.TestCase):
         tools.mkdir()
         self.app = tools / 'hype'
         shutil.copy2(APP, self.app)
-        for tool in ['ffmpeg', 'ffprobe', 'source-highlight']:
+        for tool in ['ffmpeg', 'ffprobe']:
             (tools / tool).symlink_to(shutil.which(tool))
         # The exported application cannot find Python, pip, or an external ZIP tool.
         self.env = dict(os.environ, PATH=str(tools), XDG_CONFIG_HOME=str(self.root / 'config'),
