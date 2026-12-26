@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "description": "Builds src/vendor/mathjax.js, the TeX-to-SVG converter Hype runs in QJSEngine.",
+  "scripts": {
+    "build": "esbuild entry.js --bundle --format=iife --target=es2017 --minify --legal-comments=none --global-name=hypeMath --outfile=../../src/vendor/mathjax.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10",
+    "mathjax-full": "3.2.2"
+  }
+}

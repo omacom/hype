@@ -2,6 +2,7 @@
 #include "budget.h"
 #include "images.h"
 #include "syntax.h"
+#include "tex.h"
 #include <atomic>
 #include <QCoreApplication>
 #include <QAbstractTextDocumentLayout>
@@ -166,6 +167,8 @@ QString withMedia(const QString &source, const QString &reference) {
         updated += "\n" + reference + "\n";
     return updated;
 }
+static bool takeFence(QString &text, const QString &language, QString *body);
+static bool takeDisplayMath(QString &text, QString *body, QString *error);
 QString withReplacedMedia(const QString &source, const QString &file) {
     // A new logo keeps the old one's corner and size; other layouts start fresh.
     const auto current = parseMedia(source, {});
@@ -173,7 +176,11 @@ QString withReplacedMedia(const QString &source, const QString &file) {
         current.placed() && !isVideoFile(file)
             ? QString("position=%1 size=%2%").arg(current.position, QString::number(current.size))
             : QString();
-    return withMedia(source, "![" + flags + "](<" + file + ">)");
+    // A new picture takes a formula's place, as it takes a picture's.
+    QString kept = source, tex, error;
+    if (current.math && !takeFence(kept, "math", &tex))
+        takeDisplayMath(kept, &tex, &error);
+    return withMedia(kept, "![" + flags + "](<" + file + ">)");
 }
 QString withMediaDirectives(const QString &source, const QStringList &remove,
                             const QStringList &add) {
@@ -348,6 +355,43 @@ static bool takeFence(QString &text, const QString &language, QString *body) {
     }
     return false;
 }
+// The first $$ formula outside code, taken out of the text, its TeX returned in body: $$ on
+// lines of their own around it, or $$ E = mc^2 $$ on one line. An unclosed one is an error.
+static bool takeDisplayMath(QString &text, QString *body, QString *error) {
+    static const QRegularExpression marker("^ {0,3}(`{3,}|~{3,})(.*)$");
+    int position = 0, fenceLength = 0;
+    QChar fence;
+    while (position < text.size()) {
+        int end = text.indexOf('\n', position);
+        if (end < 0)
+            end = text.size();
+        const QString line = text.mid(position, end - position);
+        if (const auto match = marker.match(line); match.hasMatch()) {
+            const QString run = match.captured(1);
+            if (!fenceLength) {
+                fence = run[0];
+                fenceLength = run.size();
+            } else if (run[0] == fence && run.size() >= fenceLength &&
+                       match.captured(2).trimmed().isEmpty()) {
+                fenceLength = 0;
+            }
+        } else if (!fenceLength && line.trimmed().startsWith("$$")) {
+            const int open = text.indexOf("$$", position) + 2, close = text.indexOf("$$", open);
+            if (close < 0) {
+                *error = tr("Close the formula with $$");
+                return false;
+            }
+            int after = text.indexOf('\n', close);
+            if (after < 0)
+                after = text.size();
+            *body = text.mid(open, close - open).trimmed();
+            text.remove(position, qMin(int(text.size()), after + 1) - position);
+            return true;
+        }
+        position = end + 1;
+    }
+    return false;
+}
 // The deck's colors by name, as var(--accent), and its colors and font as the SVG's defaults,
 // so a drawing follows the theme unless it says otherwise.
 static QByteArray themedSvg(const QString &svg, const QVariantMap &palette) {
@@ -424,6 +468,23 @@ Media parseMedia(const QString &source, const QString &base) {
         QString remaining = result.text, extra;
         result.svgBlocks += takeFence(remaining, "svg", &extra);
     }
+    // A formula takes the picture's place too, as an SVG that MathJax draws when the slide is
+    // drawn or checked. Parsing stays cheap: the window parses the slide on every keystroke.
+    QString tex, mathError;
+    int mathBlocks = takeFence(result.text, "math", &tex) ||
+                     takeDisplayMath(result.text, &tex, &mathError);
+    if (mathBlocks) {
+        QString remaining = result.text, extra;
+        mathBlocks += takeFence(remaining, "math", &extra) ||
+                      takeDisplayMath(remaining, &extra, &mathError);
+        if (!result.svgBlocks) {
+            result.math = true;
+            result.tex = tex;
+        }
+        result.svgBlocks += mathBlocks;
+    }
+    if (!mathError.isEmpty() && result.error.isEmpty())
+        result.error = mathError;
     cache.insert(key, new Media(result), qMax(1, int((key.size() + result.text.size()) * 2)));
     return result;
 }
@@ -484,12 +545,15 @@ QString ensurePoster(const QString &video, const QString &base) {
     }
     return result;
 }
-QStringList slideProblems(const QString &source, const QString &base) {
+QStringList slideProblems(const QString &source, const QString &base, const QString &font) {
     QStringList errors;
     auto media = parseMedia(source, base);
     if (!media.error.isEmpty())
         errors << media.error;
-    if (media.svgBlocks) {
+    if (media.math) {
+        if (const QString error = texError(media.tex, font); !error.isEmpty())
+            errors << "TeX: " + error;
+    } else if (media.svgBlocks) {
         if (const QString problem = svgProblem(media.svg); !problem.isEmpty())
             errors << problem;
     }
@@ -840,18 +904,25 @@ void paintSlide(QPainter *p, const QRectF &target, const QString &source, const 
         p->fillRect(QRectF(0, 0, 1920, 1080), QColor(palette["background"].toString()));
     auto media = parseMedia(source, base);
     QString text = media.text.trimmed();
-    auto problems = slideProblems(source, base);
+    const QString font = palette.value("font", "JetBrains Mono").toString();
+    auto problems = slideProblems(source, base, font);
     QRectF area(130, 90, 1660, 900);
-    if (!media.svg.isEmpty() && media.file.isEmpty()) {
+    QString error;
+    const QString drawing = media.math ? texToSvg(media.tex, &error, font) : media.svg;
+    if (!drawing.isEmpty() && media.file.isEmpty()) {
         // Like a video, a drawing under a headline leaves the headline a band at the top.
         const QRectF rect =
             text.isEmpty() ? QRectF(70, 50, 1780, 980) : QRectF(100, 280, 1720, 730);
         if (!text.isEmpty())
             area = QRectF(130, 40, 1660, 205);
-        QSvgRenderer svg(themedSvg(media.svg, palette));
+        QSvgRenderer svg(themedSvg(drawing, palette));
         if (!overlayOnly && !backgroundOnly && svg.isValid() && !svg.viewBoxF().isEmpty()) {
             QSizeF size = svg.viewBoxF().size();
             size.scale(rect.size(), Qt::KeepAspectRatio);
+            // A formula stays near the size of slide text instead of filling the slide.
+            // MathJax draws 1000 units to the em; 110 px to the em suits a 1920 px slide.
+            if (media.math && size.width() > svg.viewBoxF().width() * 0.11)
+                size = svg.viewBoxF().size() * 0.11;
             svg.setAspectRatioMode(Qt::KeepAspectRatio);
             svg.render(p, QRectF(rect.center() - QPointF(size.width(), size.height()) / 2, size));
         }
