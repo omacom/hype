@@ -31,7 +31,10 @@ font: "JetBrains Mono"
 `hype themes` lists the installed themes. Any `color_*` value can be
 overridden with a `#rrggbb` color: `color_background`, `color_foreground`,
 `color_accent`, `color_green`, `color_red`, `color_yellow`, `color_magenta`,
-`color_cyan`, `color_dark_foreground`.
+`color_cyan`, `color_dark_foreground`, and optionally `color_h1`, `color_h2`,
+and `color_h3` for `#`, `##`, and `###` headings. Themes may also set optional
+`h1`, `h2`, and `h3` colors in `colors.toml`; omitted heading colors use
+`color_foreground`.
 
 ## Slides
 

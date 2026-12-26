@@ -164,7 +164,7 @@ static QString slidesError(const ParsedDeck &parsed) {
 // Writes the theme's colors into the header too, so the deck looks the same where the theme isn't installed.
 static QString themedHeader(QString header, const QString &name, const QString &colorsPath) {
     header = setScalar(header, "theme", name);
-    header.remove(QRegularExpression("^color_[a-z_]+:[^\\n]*\\n", QRegularExpression::MultilineOption));
+    header.remove(QRegularExpression("^color_(?:h[123]|[a-z_]+):[^\\n]*\\n", QRegularExpression::MultilineOption));
     for (const auto &[key, value] : readThemeColors(colorsPath))
         header = setScalar(header, "color_" + key, value);
     return header;
@@ -594,7 +594,11 @@ QVariantMap Deck::palette() const {
         {"magenta", "#bb9af7"},    {"cyan", "#7dcfff"},       {"dark_foreground", "#787c99"}};
     for (const auto &[key, value] : readThemeColors(m_themes.value(themeName())))
         colors[key] = value;
-    for (const auto &key : colors.keys()) {
+    QStringList keys = colors.keys();
+    for (const char *heading : {"h1", "h2", "h3"})
+        if (!colors.contains(heading))
+            keys << heading;
+    for (const auto &key : keys) {
         QString v = scalar(m_parsed.header, "color_" + key);
         if (QColor(v).isValid())
             colors[key] = v;

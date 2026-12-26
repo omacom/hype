@@ -674,6 +674,13 @@ static QString padTableCells(const QString &markdown) {
     }
     return lines.join('\n');
 }
+static QColor headingColor(const QVariantMap &palette, int level) {
+    if (level < 1 || level > 3)
+        return {};
+    static const QString keys[] = {QStringLiteral("h1"), QStringLiteral("h2"),
+                                   QStringLiteral("h3")};
+    return QColor(palette.value(keys[level - 1]).toString());
+}
 static void sizeSlideText(QTextDocument &doc, const QVariantMap &palette, qreal fontSize,
                           qreal width, bool centered, bool code) {
     // A null page size suspends layout while every format below changes; the
@@ -729,7 +736,9 @@ static void sizeSlideText(QTextDocument &doc, const QVariantMap &palette, qreal 
                 cf.setProperty(QTextFormat::FontSizeAdjustment, 4 - level);
             }
             QColor color(palette["foreground"].toString());
-            if (fragment.charFormat().fontWeight() >= QFont::Bold && !level)
+            if (const QColor heading = headingColor(palette, level); heading.isValid())
+                color = heading;
+            else if (fragment.charFormat().fontWeight() >= QFont::Bold && !level)
                 color = QColor(palette["accent"].toString());
             if (block.text().startsWith(QString::fromUtf8("—"))) {
                 cf.setProperty(QTextFormat::FontPixelSize, qRound(fontSize * 0.7));
@@ -831,11 +840,17 @@ void paintSlide(QPainter *p, const QRectF &target, const QString &source, const 
     p->translate(target.topLeft());
     p->scale(target.width() / 1920.0, target.height() / 1080.0);
     QVariantMap palette = inputPalette;
+    auto clearHeadingColors = [&] {
+        for (const char *key : {"h1", "h2", "h3"})
+            palette.remove(key);
+    };
     QString bg = slideProperty(source, "background"), fg = slideProperty(source, "foreground");
     if (QColor(bg).isValid())
         palette["background"] = bg;
-    if (QColor(fg).isValid())
+    if (QColor(fg).isValid()) {
         palette["foreground"] = fg;
+        clearHeadingColors();
+    }
     if (!overlayOnly)
         p->fillRect(QRectF(0, 0, 1920, 1080), QColor(palette["background"].toString()));
     auto media = parseMedia(source, base);
@@ -916,6 +931,7 @@ void paintSlide(QPainter *p, const QRectF &target, const QString &source, const 
                                       : "#ffffff";
                     palette["foreground"] = ink;
                     palette["accent"] = ink;
+                    clearHeadingColors();
                 }
             }
         }
@@ -954,8 +970,10 @@ void paintSlide(QPainter *p, const QRectF &target, const QString &source, const 
         if (!media.placed() && (!media.video || media.span)) {
             if (!backgroundOnly)
                 p->fillRect(QRectF(0, 0, 1920, 1080), QColor(0, 0, 0, qRound(media.overlay * 255)));
-            if (fg.isEmpty() && !text.isEmpty())
+            if (fg.isEmpty() && !text.isEmpty()) {
                 palette["foreground"] = "#ffffff";
+                clearHeadingColors();
+            }
         } else if (!media.placed() && !text.isEmpty())
             area = QRectF(130, 40, 1660, 205);
     }

@@ -4480,6 +4480,157 @@ static void write(const QString &path, const QString &content) {
             }
         }
     }
+    void headingColors() {
+        QTemporaryDir omarchy;
+        const bool wasSet = qEnvironmentVariableIsSet("OMARCHY_PATH");
+        const QByteArray previous = qgetenv("OMARCHY_PATH");
+        const auto restore = qScopeGuard([&] {
+            if (wasSet) qputenv("OMARCHY_PATH", previous);
+            else qunsetenv("OMARCHY_PATH");
+        });
+        qputenv("OMARCHY_PATH", omarchy.path().toUtf8());
+        QVERIFY(QDir().mkpath(omarchy.filePath("themes/heading-theme")));
+        QVERIFY(QDir().mkpath(omarchy.filePath("themes/plain-theme")));
+        write(omarchy.filePath("themes/heading-theme/colors.toml"),
+              "background = '#101218'\nforeground = '#e0e0e0'\naccent = '#ffbb00'\n"
+              "h1 = '#ff3344'\nh2 = #22cc66 # subheading\nh3 = \"#3388ff\"\n"
+              "h4 = '#445566'\ncolor0 = '#010203'\nbrand2 = '#778899'\n");
+        write(omarchy.filePath("themes/plain-theme/colors.toml"),
+              "background = '#101218'\nforeground = '#d0d0d0'\naccent = '#ffbb00'\n");
+
+        auto hasColor = [](const QImage &image, const QColor &target) {
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    if (image.pixelColor(x, y) == target)
+                        return true;
+            return false;
+        };
+        auto render = [](const QString &source, const QString &base, const QVariantMap &palette) {
+            QImage image(960, 540, QImage::Format_ARGB32_Premultiplied);
+            QPainter painter(&image);
+            paintSlide(&painter, image.rect(), source, base, palette);
+            return image;
+        };
+        auto charColorAt = [](const QTextDocument &doc, const QString &token) {
+            QTextCursor cursor(const_cast<QTextDocument *>(&doc));
+            cursor.setPosition(doc.toPlainText().indexOf(token));
+            cursor.movePosition(QTextCursor::NextCharacter, QTextCursor::KeepAnchor);
+            return cursor.charFormat().foreground().color();
+        };
+
+        // Theme colors.toml provides optional h1/h2/h3 and ignores other numbered keys;
+        // switching themes clears stale color_h1..h3 without deleting unrelated numbered metadata.
+        Deck themed;
+        themed.editSource("---\ntheme: heading-theme\ncolor_brand2: \"#445566\"\ncolor_h4: \"#778899\"\n---\n\n# Alpha\n");
+        QCOMPARE(themed.palette().value("h1").toString(), QString("#ff3344"));
+        QCOMPARE(themed.palette().value("h2").toString(), QString("#22cc66"));
+        QCOMPARE(themed.palette().value("h3").toString(), QString("#3388ff"));
+        QVERIFY(!themed.palette().contains("h4"));
+        QVERIFY(!themed.palette().contains("color0"));
+        QVERIFY(!themed.palette().contains("brand2"));
+        themed.chooseTheme("heading-theme");
+        QVERIFY(themed.source().contains("color_h1: \"#ff3344\""));
+        QVERIFY(themed.source().contains("color_h2: \"#22cc66\""));
+        QVERIFY(themed.source().contains("color_h3: \"#3388ff\""));
+        QVERIFY(!themed.source().contains("color_color0:"));
+        QVERIFY(themed.source().contains("color_brand2: \"#445566\""));
+        QVERIFY(themed.source().contains("color_h4: \"#778899\""));
+        themed.chooseTheme("plain-theme");
+        QVERIFY(!themed.source().contains("color_h1:"));
+        QVERIFY(!themed.source().contains("color_h2:"));
+        QVERIFY(!themed.source().contains("color_h3:"));
+        QVERIFY(themed.source().contains("color_brand2: \"#445566\""));
+        QVERIFY(themed.source().contains("color_h4: \"#778899\""));
+        QVERIFY(!themed.palette().contains("h1"));
+        QVERIFY(!themed.palette().contains("h2"));
+        QVERIFY(!themed.palette().contains("h3"));
+
+        // Without heading colors, h1-h4 and body keep default foreground while bold body uses accent.
+        const QString allLevels = "# One **bold** _line_\n\n## Two\n\n### Three\n\n#### Four\n\nPlain **Accent**";
+        QTextDocument plainDoc;
+        layoutSlideText(plainDoc, allLevels, themed.palette(), 48, 1660, false, false);
+        QCOMPARE(charColorAt(plainDoc, "One"), QColor("#d0d0d0"));
+        QCOMPARE(charColorAt(plainDoc, "Two"), QColor("#d0d0d0"));
+        QCOMPARE(charColorAt(plainDoc, "Three"), QColor("#d0d0d0"));
+        QCOMPARE(charColorAt(plainDoc, "Four"), QColor("#d0d0d0"));
+        QCOMPARE(charColorAt(plainDoc, "Plain"), QColor("#d0d0d0"));
+        QCOMPARE(charColorAt(plainDoc, "Accent"), QColor("#ffbb00"));
+
+        // Front matter color_h1/color_h2/color_h3 override headings independently even on a plain theme.
+        Deck overrides;
+        overrides.editSource("---\ntheme: plain-theme\ncolor_background: \"#101218\"\n"
+                             "color_foreground: \"#e0e0e0\"\ncolor_accent: \"#ffbb00\"\n"
+                             "color_h1: \"#ff3344\"\ncolor_h2: \"#22cc66\"\ncolor_h3: \"#3388ff\"\n---\n\n" +
+                             allLevels + "\n");
+        const auto palette = overrides.palette();
+        QTextDocument coloredDoc;
+        layoutSlideText(coloredDoc, allLevels, palette, 48, 1660, false, false);
+        QCOMPARE(charColorAt(coloredDoc, "One"), QColor("#ff3344"));
+        QCOMPARE(charColorAt(coloredDoc, "bold"), QColor("#ff3344"));
+        QCOMPARE(charColorAt(coloredDoc, "line"), QColor("#ff3344"));
+        QCOMPARE(charColorAt(coloredDoc, "Two"), QColor("#22cc66"));
+        QCOMPARE(charColorAt(coloredDoc, "Three"), QColor("#3388ff"));
+        QCOMPARE(charColorAt(coloredDoc, "Four"), QColor("#e0e0e0"));
+        QCOMPARE(charColorAt(coloredDoc, "Plain"), QColor("#e0e0e0"));
+        QCOMPARE(charColorAt(coloredDoc, "Accent"), QColor("#ffbb00"));
+
+        // Verify rendered pixel colors for each level and for a combined slide.
+        const QImage combined = render(allLevels, omarchy.path(), palette);
+        QVERIFY(hasColor(combined, QColor("#ff3344")));
+        QVERIFY(hasColor(combined, QColor("#22cc66")));
+        QVERIFY(hasColor(combined, QColor("#3388ff")));
+        QVERIFY(hasColor(combined, QColor("#e0e0e0")));
+        QVERIFY(hasColor(combined, QColor("#ffbb00")));
+
+        const QImage h1Only = render("# Alpha", omarchy.path(), palette);
+        QVERIFY(hasColor(h1Only, QColor("#ff3344")));
+        QVERIFY(!hasColor(h1Only, QColor("#22cc66")));
+        QVERIFY(!hasColor(h1Only, QColor("#3388ff")));
+        QVERIFY(!hasColor(h1Only, QColor("#e0e0e0")));
+
+        const QImage h2Only = render("## Beta", omarchy.path(), palette);
+        QVERIFY(hasColor(h2Only, QColor("#22cc66")));
+        QVERIFY(!hasColor(h2Only, QColor("#ff3344")));
+        QVERIFY(!hasColor(h2Only, QColor("#3388ff")));
+        QVERIFY(!hasColor(h2Only, QColor("#e0e0e0")));
+
+        const QImage h3Only = render("### Gamma", omarchy.path(), palette);
+        QVERIFY(hasColor(h3Only, QColor("#3388ff")));
+        QVERIFY(!hasColor(h3Only, QColor("#ff3344")));
+        QVERIFY(!hasColor(h3Only, QColor("#22cc66")));
+        QVERIFY(!hasColor(h3Only, QColor("#e0e0e0")));
+
+        const QImage h4Only = render("#### Delta", omarchy.path(), palette);
+        QVERIFY(hasColor(h4Only, QColor("#e0e0e0")));
+        QVERIFY(!hasColor(h4Only, QColor("#ff3344")));
+        QVERIFY(!hasColor(h4Only, QColor("#22cc66")));
+        QVERIFY(!hasColor(h4Only, QColor("#3388ff")));
+
+        // Partial and invalid overrides: only valid specified levels change, others fall back to foreground.
+        Deck partial;
+        partial.editSource("---\ntheme: plain-theme\ncolor_foreground: \"#e0e0e0\"\n"
+                           "color_h1: \"not-a-color\"\ncolor_h2: \"#22cc66\"\n---\n\n# Alpha\n");
+        QVERIFY(!partial.palette().contains("h1"));
+        QCOMPARE(partial.palette().value("h2").toString(), QString("#22cc66"));
+        QVERIFY(!partial.palette().contains("h3"));
+        QVERIFY(hasColor(render("# Alpha", omarchy.path(), partial.palette()), QColor("#e0e0e0")));
+        QVERIFY(hasColor(render("## Beta", omarchy.path(), partial.palette()), QColor("#22cc66")));
+        QVERIFY(hasColor(render("### Gamma", omarchy.path(), partial.palette()), QColor("#e0e0e0")));
+
+        // Photo overlays still use white text; placed images keep the theme's heading color; per-slide foreground still wins.
+        QVERIFY(QDir().mkpath(omarchy.filePath("images")));
+        QImage photo(80, 45, QImage::Format_RGB32);
+        photo.fill(QColor("#203040"));
+        QVERIFY(photo.save(omarchy.filePath("images/photo.png")));
+        const QImage overlaid = render("![](photo.png)\n\n# Over photo", omarchy.path(), palette);
+        QVERIFY(hasColor(overlaid, QColor("#ffffff")));
+        QVERIFY(!hasColor(overlaid, QColor("#ff3344")));
+        const QImage placed = render("# Placed\n\n![position=bottom-right size=10%](photo.png)", omarchy.path(), palette);
+        QVERIFY(hasColor(placed, QColor("#ff3344")));
+        const QImage slideFg = render("<!-- hype: foreground=\"#f0e0a0\" -->\n# Custom", omarchy.path(), palette);
+        QVERIFY(hasColor(slideFg, QColor("#f0e0a0")));
+        QVERIFY(!hasColor(slideFg, QColor("#ff3344")));
+    }
     void rustSyntaxColors() {
         Deck deck;
         for (const QString &language : {QString("rust"), QString("rs"), QString("Rust")}) {

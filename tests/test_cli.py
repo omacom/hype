@@ -163,12 +163,31 @@ class CliTests(unittest.TestCase):
 
     def test_themes_and_help(self):
         self.assertEqual(json.loads(self.hype('themes', '--json').stdout)['themes'], ['paper'])
-        self.assertIn('hype check', self.hype('help', 'format').stdout)
+        format_help = self.hype('help', 'format').stdout
+        self.assertIn('hype check', format_help)
+        for key in ('color_h1', 'color_h2', 'color_h3'):
+            self.assertIn(key, format_help)
         self.assertIn('--slide', self.hype('help', 'render').stdout)
         self.assertIn('help format', self.hype('help').stdout)
         self.assertEqual(self.hype().stdout, self.hype('help').stdout)
         self.assertIn('open [presentation]', self.hype().stdout)
         self.assertIn('help format', self.hype('--help').stdout)
+
+    def test_heading_colors_from_theme_and_front_matter(self):
+        theme = self.root / 'omarchy/themes/headings'
+        theme.mkdir(parents=True)
+        (theme / 'colors.toml').write_text(
+            'background = "#101218"\nforeground = "#e0e0e0"\n'
+            'h1 = "#ff3344"\nh2 = "#22cc66"\nh3 = "#3388ff"\n'
+        )
+        self.hype('new', self.deck, '--title', 'Headings', '--theme', 'headings')
+        text = self.deck.read_text()
+        self.assertIn('color_h1: "#ff3344"', text)
+        self.assertIn('color_h2: "#22cc66"', text)
+        self.assertIn('color_h3: "#3388ff"', text)
+        self.assertEqual(json.loads(self.hype('check', self.deck, '--json').stdout)['problems'], [])
+        self.hype('render', self.deck, '--slide', 1, '-o', 'heading.png', '--width', 640)
+        self.assertEqual(self.png_size(self.root / 'heading.png'), (640, 360))
 
     def test_skill_prints_and_installs_for_agents(self):
         self.assertTrue(self.hype('skill').stdout.startswith('---\nname: hype\n'))

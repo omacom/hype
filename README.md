@@ -159,7 +159,7 @@ The palette and font icons in the toolbar choose an installed Omarchy theme and 
 
 The header shows the presentation's name with your position in it, such as “Slide 4 of 45”; saving and exporting report their progress on that line. The file icon beside it holds New, Open, Save, Export, and Version history, and is highlighted when you have unsaved changes.
 
-Colors and the font choice are saved in the Markdown file. Install the same font on another computer to keep the typography consistent.
+Colors and the font choice are saved in the Markdown file. Install the same font on another computer to keep the typography consistent. Optional `color_h1`, `color_h2`, and `color_h3` front matter values (or `h1`, `h2`, and `h3` in a theme's `colors.toml`) color `#`, `##`, and `###` headings separately; omitted heading levels keep the foreground color.
 
 ## Present and export
 
