@@ -1359,6 +1359,88 @@ static void write(const QString &path, const QString &content) {
         QVERIFY(f.open(QIODevice::ReadOnly));
         QCOMPARE(f.readAll(), QByteArray("# External\n"));
     }
+    // Each byte that isn't UTF-8 shows as U+FFFD, and an autosave would write
+    // that over the author's text.
+    void neverSavesOverTextThatIsntUtf8() {
+        QTemporaryDir files;
+        const QString path = files.filePath("talk.md"), recovery = files.filePath("recovery");
+        const auto writeBytes = [](const QString &file, const QByteArray &bytes) {
+            QFile out(file);
+            QVERIFY(out.open(QIODevice::WriteOnly));
+            QCOMPARE(out.write(bytes), bytes.size());
+        };
+        const auto readBytes = [](const QString &file) {
+            QFile in(file);
+            return in.open(QIODevice::ReadOnly) ? in.readAll() : QByteArray();
+        };
+        const QByteArray latin1 = "# Caf\xe9\n";
+        for (const QByteArray &bytes : {latin1, QByteArray("# Cut off \xe2\x82")}) {
+            writeBytes(path, bytes);
+            Deck deck;
+            QVERIFY(deck.loadPath(path));
+            QVERIFY(deck.status().contains("UTF-8"));
+            QVERIFY(!deck.dirty());
+            deck.editSlide("# Mine");
+            QVERIFY(!deck.savePath(path));
+            QCOMPARE(readBytes(path), bytes);
+        }
+        writeBytes(path, latin1);
+        const QString copy = files.filePath("copy.md");
+        {
+            Deck deck;
+            QVERIFY(deck.loadPath(path));
+            deck.enableAutosave(recovery);
+            deck.editSlide("# Draft");
+            QVERIFY(deck.flushAutosave());
+            QVERIFY(deck.status().contains("UTF-8"));
+            QVERIFY(deck.dirty());
+            QCOMPARE(readBytes(path), latin1);
+        }
+        {
+            // The draft is kept for next time, and a copy saves as usual.
+            Deck deck;
+            QVERIFY(deck.loadPath(path));
+            deck.enableAutosave(recovery);
+            QCOMPARE(deck.slideText(), "# Draft");
+            QVERIFY(deck.flushAutosave());
+            QCOMPARE(readBytes(path), latin1);
+            QVERIFY(deck.saveCopyPath(copy));
+            deck.editSlide("# Copy");
+            QVERIFY(deck.savePath(copy));
+            QCOMPARE(QString::fromUtf8(readBytes(copy)), deck.source());
+            QCOMPARE(readBytes(path), latin1);
+        }
+        // Accents, emoji and a byte order mark are fine.
+        const QString good = files.filePath("good.md");
+        writeBytes(good, "\xef\xbb\xbf# Caf\xc3\xa9 \xf0\x9f\x8e\x89\n");
+        Deck deck;
+        QVERIFY(deck.loadPath(good));
+        deck.editSlide("# Caf\u00e9");
+        QVERIFY(deck.savePath(good));
+        // Rewritten by another program while it's open, it's left alone until
+        // it's put right.
+        writeBytes(good, latin1);
+        QTRY_VERIFY(deck.status().contains("UTF-8"));
+        deck.editSlide("# Mine");
+        QVERIFY(!deck.savePath(good));
+        QCOMPARE(readBytes(good), latin1);
+        deck.undo();
+        QVERIFY(!deck.dirty());
+        writeBytes(good, "# Fixed\n");
+        QTRY_COMPARE(deck.slideText(), "# Fixed");
+        deck.editSlide("# Saved again");
+        QVERIFY(deck.savePath(good));
+        // Bytes that show as the same text still count, either way round.
+        const QByteArray replacement = "# Caf\xef\xbf\xbd\n";
+        writeBytes(good, replacement);
+        QVERIFY(deck.loadPath(good));
+        deck.editSlide("# Mine");
+        writeBytes(good, latin1);
+        QVERIFY(!deck.savePath(good));
+        QCOMPARE(readBytes(good), latin1);
+        writeBytes(good, replacement);
+        QVERIFY(deck.savePath(good));
+    }
     void inlineSvg() {
         const QString chart = "# Growth\n\n```svg\n<svg viewBox=\"0 0 200 100\">\n"
                               "  <rect width=\"200\" height=\"100\" fill=\"var(--accent)\"/>\n"

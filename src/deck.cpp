@@ -178,6 +178,9 @@ static QString starterSource(const QMap<QString, QString> &themes) {
         name = "tokyo-night";
     return themedHeader(QString(), name, themes.value(name)) + "\n# " + tr("Your next idea") + "\n";
 }
+static QString notUtf8() {
+    return tr("This file isn't UTF-8 text, so Hype won't save over it. Use Save As to make a copy.");
+}
 Deck::Deck(QObject *parent, const QString &exportProgram) : QAbstractListModel(parent),
     m_exportProgram(exportProgram.isEmpty() ? QCoreApplication::applicationFilePath() : exportProgram) {
     discoverThemes();
@@ -211,10 +214,13 @@ Deck::Deck(QObject *parent, const QString &exportProgram) : QAbstractListModel(p
             setStatus(tr("Presentation changed or was removed outside Hype."));
             return;
         }
-        const QString disk = QString::fromUtf8(file.readAll());
+        const QByteArray bytes = file.readAll();
+        const QString disk = QString::fromUtf8(bytes);
         if (disk != m_saved) {
             if (!dirty()) {
                 reloadExternal(disk);
+                if (!bytes.isValidUtf8())
+                    setStatus(notUtf8());
             } else {
                 m_externalChange = true;
                 setStatus(tr("Changed on disk. Save a copy or reopen to reload."));
@@ -737,7 +743,8 @@ bool Deck::loadPath(const QString &path, bool remember) {
         setStatus(f.errorString());
         return false;
     }
-    QString s = QString::fromUtf8(f.readAll());
+    const QByteArray bytes = f.readAll();
+    QString s = QString::fromUtf8(bytes);
     m_path = QFileInfo(path).absoluteFilePath();
     apply(s, 0, false);
     m_saved = s;
@@ -746,7 +753,7 @@ bool Deck::loadPath(const QString &path, bool remember) {
     m_externalChange = false;
     watch();
     notifyChanged();
-    setStatus(tr("Opened %1").arg(title()));
+    setStatus(bytes.isValidUtf8() ? tr("Opened %1").arg(title()) : notUtf8());
     if (remember)
         rememberPresentation(m_path);
     recoverDraft();
@@ -792,6 +799,10 @@ bool Deck::savePath(const QString &path) {
         if (QFileInfo(path).absoluteFilePath() == m_path && QString::fromUtf8(previous) != m_saved) {
             m_externalChange = true;
             setStatus(tr("File changed on disk. Save a copy or reopen."));
+            return false;
+        }
+        if (QFileInfo(path).absoluteFilePath() == m_path && !previous.isValidUtf8()) {
+            setStatus(notUtf8());
             return false;
         }
     }
