@@ -31,6 +31,10 @@ QImage readSizedImage(const QString &path, QSize canvas, bool span) {
     if (!target.isEmpty() && target != original)
         reader.setScaledSize(target);
     QImage image = reader.read();
+    // Qt reads `logo@2x.png` as a 2x screen asset. A slide image is pixels, so
+    // keep the file's own size instead of drawing it at half width and height.
+    if (!image.isNull())
+        image.setDevicePixelRatio(1.0);
     if (!image.isNull() && !vector) {
         const QSize size = imageSizeForCanvas(image.size(), canvas, span);
         if (size != image.size())
