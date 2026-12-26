@@ -1033,6 +1033,37 @@ static void write(const QString &path, const QString &content) {
         window->setProperty("allowClose", true);
         window->close();
     }
+    void presentOnWaylandKeepsEditorMapped() {
+        if (qEnvironmentVariable("HYPE_GUI_TESTS") == "0")
+            QSKIP("HYPE_GUI_TESTS=0 skips the window-level tests");
+        if (QGuiApplication::screens().size() != 1)
+            QSKIP("This check needs a single output; run without the presenter-screens fixture");
+        Deck deck;
+        deck.editSource("# First\n---\n# Last\n");
+        QQuickStyle::setStyle("Basic");
+        qmlRegisterType<SlideItem>("Hype", 1, 0, "SlideCanvas");
+        qmlRegisterType<AppTheme>("Hype", 1, 0, "AppTheme");
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("deck", &deck);
+        engine.rootContext()->setContextProperty("isWayland", true);
+        engine.addImageProvider("slides", new Thumbnails(&deck));
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->showNormal();
+        QTRY_COMPARE(window->visibility(), QWindow::Windowed);
+        // Even a transient hide destroys the Wayland toplevel.
+        QSignalSpy visibleChanges(window, &QWindow::visibleChanged);
+        QVERIFY(QMetaObject::invokeMethod(window, "togglePresent"));
+        QTRY_COMPARE(window->visibility(), QWindow::FullScreen);
+        QVERIFY2(visibleChanges.isEmpty(), "editor window was hidden while entering present mode");
+        QVERIFY(QMetaObject::invokeMethod(window, "togglePresent"));
+        QTRY_COMPARE(window->visibility(), QWindow::Windowed);
+        QVERIFY2(visibleChanges.isEmpty(), "editor window was hidden while leaving present mode");
+        window->setProperty("allowClose", true);
+        window->close();
+    }
     void presenterViewUsesSeparateScreens() {
         if (qEnvironmentVariable("HYPE_GUI_TESTS") == "0")
             QSKIP("HYPE_GUI_TESTS=0 skips the window-level tests");
