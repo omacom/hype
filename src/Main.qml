@@ -1168,9 +1168,14 @@ ApplicationWindow {
             implicitWidth: shortcutLists.implicitWidth; implicitHeight: shortcutLists.implicitHeight
             contentHeight: shortcutLists.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds; focus: true
             ScrollBar.vertical: ScrollBar {}
+            function scroll(by) { contentY = Math.max(0, Math.min(contentHeight - height, contentY + by)) }
+            Keys.onUpPressed: scroll(-40)
+            Keys.onDownPressed: scroll(40)
             // Window shortcuts are blocked while a modal popup is open, so toggle from here.
-            Keys.onPressed: function(event) {
+            Keys.onPressed: event => {
                 if (event.text === "?" || event.key === Qt.Key_F1) { shortcutsOverlay.close(); event.accepted = true }
+                else if (event.key === Qt.Key_PageUp) { scroll(-height * 0.9); event.accepted = true }
+                else if (event.key === Qt.Key_PageDown) { scroll(height * 0.9); event.accepted = true }
             }
             ColumnLayout {
                 id: shortcutLists
