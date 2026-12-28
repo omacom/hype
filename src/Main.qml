@@ -775,13 +775,14 @@ ApplicationWindow {
         required property string description
         property bool menu: false
         property bool compact: false
+        property bool tight: false
         property var dropdown: null
         property bool dropdownWasOpen: false
         onPressed: dropdownWasOpen = !!dropdown && dropdown.wasOpenOnPress()
         onClicked: if (dropdown) dropdown.toggle(dropdownWasOpen)
         readonly property color ink: hovered || down ? win.ui.foreground : win.ui.muted
         Layout.preferredHeight: 32
-        leftPadding: 10; rightPadding: 10; topPadding: 0; bottomPadding: 0
+        leftPadding: tight ? 6 : 10; rightPadding: tight ? 6 : 10; topPadding: 0; bottomPadding: 0
         focusPolicy: Qt.NoFocus
         Accessible.name: description
         ToolTip.visible: hovered; ToolTip.text: description
@@ -894,6 +895,8 @@ ApplicationWindow {
         property string scope: ""
         property real textInset: 24
         readonly property bool compact: width < 680
+        // A phone-sized window fits every tool by spacing them closer.
+        readonly property bool tight: width < 400
         readonly property bool menuOpen: mediaMenu.visible
         Layout.preferredHeight: 48
         background: Rectangle {
@@ -902,16 +905,16 @@ ApplicationWindow {
         }
         RowLayout {
             anchors.fill: parent; anchors.leftMargin: editorBar.textInset - 10; anchors.rightMargin: 14; spacing: 2
-            EditorButton { compact: editorBar.compact; objectName: editorBar.scope + "boldButton"; iconName: "bold"; label: qsTr("Bold"); description: qsTr("Bold") + " (Ctrl+B)"; onClicked: win.formatSlide("bold") }
-            EditorButton { compact: editorBar.compact; objectName: editorBar.scope + "italicButton"; iconName: "italic"; label: qsTr("Italic"); description: qsTr("Italic") + " (Ctrl+I)"; onClicked: win.formatSlide("italic") }
-            EditorButton { compact: editorBar.compact; objectName: editorBar.scope + "underlineButton"; iconName: "underline"; label: qsTr("Underline"); description: qsTr("Underline") + " (Ctrl+U)"; onClicked: win.formatSlide("underline") }
-            EditorButton { compact: editorBar.compact; objectName: editorBar.scope + "headlineButton"; iconName: "headline"; label: qsTr("Headline"); description: qsTr("Headline") + " (Ctrl+H)"; onClicked: win.formatSlide("headline") }
-            EditorButton { compact: editorBar.compact; objectName: editorBar.scope + "codeButton"; iconName: "code"; label: qsTr("Code"); description: qsTr("Code block") + " (Ctrl+K)"; onClicked: win.formatSlide("code") }
-            EditorButton { compact: editorBar.compact; objectName: editorBar.scope + "commentButton"; iconName: "comment"; label: qsTr("Note"); description: qsTr("Comment, hidden on slide") + " (Ctrl+/)"; onClicked: win.formatSlide("comment") }
+            EditorButton { compact: editorBar.compact; tight: editorBar.tight; objectName: editorBar.scope + "boldButton"; iconName: "bold"; label: qsTr("Bold"); description: qsTr("Bold") + " (Ctrl+B)"; onClicked: win.formatSlide("bold") }
+            EditorButton { compact: editorBar.compact; tight: editorBar.tight; objectName: editorBar.scope + "italicButton"; iconName: "italic"; label: qsTr("Italic"); description: qsTr("Italic") + " (Ctrl+I)"; onClicked: win.formatSlide("italic") }
+            EditorButton { compact: editorBar.compact; tight: editorBar.tight; objectName: editorBar.scope + "underlineButton"; iconName: "underline"; label: qsTr("Underline"); description: qsTr("Underline") + " (Ctrl+U)"; onClicked: win.formatSlide("underline") }
+            EditorButton { compact: editorBar.compact; tight: editorBar.tight; objectName: editorBar.scope + "headlineButton"; iconName: "headline"; label: qsTr("Headline"); description: qsTr("Headline") + " (Ctrl+H)"; onClicked: win.formatSlide("headline") }
+            EditorButton { compact: editorBar.compact; tight: editorBar.tight; objectName: editorBar.scope + "codeButton"; iconName: "code"; label: qsTr("Code"); description: qsTr("Code block") + " (Ctrl+K)"; onClicked: win.formatSlide("code") }
+            EditorButton { compact: editorBar.compact; tight: editorBar.tight; objectName: editorBar.scope + "commentButton"; iconName: "comment"; label: qsTr("Note"); description: qsTr("Comment, hidden on slide") + " (Ctrl+/)"; onClicked: win.formatSlide("comment") }
             Item { Layout.fillWidth: true }
-            EditorButton { compact: editorBar.compact; iconName: "media-add"; label: qsTr("Media"); description: qsTr("Add image / video"); onClicked: deck.importDialog() }
+            EditorButton { compact: editorBar.compact; tight: editorBar.tight; iconName: "media-add"; label: qsTr("Media"); description: qsTr("Add image / video"); onClicked: deck.importDialog() }
             EditorButton {
-                compact: editorBar.compact
+                compact: editorBar.compact; tight: editorBar.tight
                 objectName: editorBar.scope + "mediaOptionsButton"; iconName: "adjust"; label: qsTr("Layout"); description: qsTr("Image / video options"); menu: true
                 enabled: !!deck.media.url.toString()
                 dropdown: mediaMenu
@@ -961,6 +964,8 @@ ApplicationWindow {
         }
         Label {
             id: logo; objectName: "hypeLogo"
+            // A phone-sized window needs the room for its tools; ? still opens the shortcuts.
+            visible: topBar.width >= implicitWidth + toolbarActions.width + 3 * win.inset
             anchors.left: parent.left; anchors.leftMargin: win.inset; anchors.verticalCenter: parent.verticalCenter
             text: "Hype"; font.pixelSize: 22; font.bold: true
             color: logoHover.hovered ? win.ui.accentHover : win.ui.accent
@@ -1031,7 +1036,7 @@ ApplicationWindow {
                 currentIndex: Math.max(0, deck.themeNames.indexOf(deck.themeName))
                 onActivated: deck.chooseTheme(currentText)
                 popup: Popup {
-                    y: themes.height + 4; width: 240; padding: 6
+                    y: themes.height + 4; width: Math.min(240, win.width - 16); padding: 6; margins: 8
                     height: Math.min(contentItem.implicitHeight + 12, 420, win.height - 100)
                     background: Rectangle { color: win.ui.panel; border.color: win.ui.border; radius: win.rounding }
                     contentItem: ListView {
@@ -1076,7 +1081,7 @@ ApplicationWindow {
                 }
                 background: Rectangle { color: fonts.hovered || fonts.popup.visible ? win.ui.hover : "transparent"; radius: win.softRadius }
                 popup: Popup {
-                    y: fonts.height + 4; width: 320; padding: 6
+                    y: fonts.height + 4; width: Math.min(320, win.width - 16); padding: 6; margins: 8
                     height: Math.min(contentItem.implicitHeight + 12, 420, win.height - 100)
                     background: Rectangle { color: win.ui.panel; border.color: win.ui.border; radius: win.rounding }
                     contentItem: ListView {
@@ -1131,7 +1136,10 @@ ApplicationWindow {
     Popup {
         id: shortcutsOverlay; objectName: "shortcutsOverlay"
         parent: Overlay.overlay; anchors.centerIn: parent
-        modal: true; focus: true; padding: 28
+        modal: true; focus: true; padding: narrow ? 16 : 28
+        // In a phone-sized window the keys go over what they do, and the list scrolls.
+        readonly property bool narrow: win.width < 520
+        width: narrow ? win.width - 24 : implicitWidth; height: Math.min(implicitHeight, win.height - 24)
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.35) }
         background: Rectangle { color: Qt.alpha(win.ui.panel, 0.92); border.color: win.ui.windowBorder; border.width: 2; radius: win.rounding }
@@ -1156,28 +1164,39 @@ ApplicationWindow {
                 ["Ctrl+/", qsTr("Comment, hidden on slide")],
                 ["Home / End", qsTr("Start or end of the line")], ["Ctrl+Z", qsTr("Undo")], ["Ctrl+Shift+Z", qsTr("Redo")], ["Ctrl+V", qsTr("Paste text, or add and name media")] ] }
         ]
-        contentItem: ColumnLayout {
-            spacing: 22; focus: true
+        contentItem: Flickable {
+            implicitWidth: shortcutLists.implicitWidth; implicitHeight: shortcutLists.implicitHeight
+            contentHeight: shortcutLists.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds; focus: true
+            ScrollBar.vertical: ScrollBar {}
+            function scroll(by) { contentY = Math.max(0, Math.min(contentHeight - height, contentY + by)) }
+            Keys.onUpPressed: scroll(-40)
+            Keys.onDownPressed: scroll(40)
             // Window shortcuts are blocked while a modal popup is open, so toggle from here.
-            Keys.onPressed: function(event) {
+            Keys.onPressed: event => {
                 if (event.text === "?" || event.key === Qt.Key_F1) { shortcutsOverlay.close(); event.accepted = true }
+                else if (event.key === Qt.Key_PageUp) { scroll(-height * 0.9); event.accepted = true }
+                else if (event.key === Qt.Key_PageDown) { scroll(height * 0.9); event.accepted = true }
             }
-            Label { text: qsTr("Keyboard shortcuts"); font.pixelSize: 16; font.bold: true; color: win.ui.foreground }
-            GridLayout {
-                columns: win.width < 820 ? 1 : 2; columnSpacing: 48; rowSpacing: 22
-                Repeater {
-                    model: shortcutsOverlay.groups
-                    ColumnLayout {
-                        required property var modelData
-                        Layout.alignment: Qt.AlignTop; spacing: 7
-                        Label { text: modelData.title.toUpperCase(); font.pixelSize: 11; font.letterSpacing: 1; color: win.ui.accent; Layout.bottomMargin: 2 }
-                        Repeater {
-                            model: modelData.keys
-                            RowLayout {
-                                required property var modelData
-                                spacing: 14
-                                Label { text: modelData[0].replace(/\+/g, " + "); font.family: "JetBrains Mono"; font.pixelSize: 12; color: win.ui.foreground; Layout.preferredWidth: 180 }
-                                Label { text: modelData[1]; font.pixelSize: 13; color: win.ui.muted }
+            ColumnLayout {
+                id: shortcutLists
+                spacing: 22; width: shortcutsOverlay.availableWidth
+                Label { text: qsTr("Keyboard shortcuts"); font.pixelSize: 16; font.bold: true; color: win.ui.foreground }
+                GridLayout {
+                    columns: win.width < 820 ? 1 : 2; columnSpacing: 48; rowSpacing: 22
+                    Repeater {
+                        model: shortcutsOverlay.groups
+                        ColumnLayout {
+                            required property var modelData
+                            Layout.alignment: Qt.AlignTop; spacing: 7
+                            Label { text: modelData.title.toUpperCase(); font.pixelSize: 11; font.letterSpacing: 1; color: win.ui.accent; Layout.bottomMargin: 2 }
+                            Repeater {
+                                model: modelData.keys
+                                GridLayout {
+                                    required property var modelData
+                                    columns: shortcutsOverlay.narrow ? 1 : 2; columnSpacing: 14; rowSpacing: 1
+                                    Label { text: modelData[0].replace(/\+/g, " + "); font.family: "JetBrains Mono"; font.pixelSize: 12; color: win.ui.foreground; Layout.preferredWidth: 180 }
+                                    Label { text: modelData[1]; font.pixelSize: 13; color: win.ui.muted; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                                }
                             }
                         }
                     }
@@ -1332,7 +1351,9 @@ ApplicationWindow {
             }
         }
         Rectangle {
-            visible: !win.presenting && !win.overview; Layout.preferredWidth: 232; Layout.fillHeight: true; color: win.ui.panel
+            id: sidebar
+            // Too narrow a window gives the slide the whole width; the overview still lists the slides.
+            visible: !win.presenting && !win.overview && win.width >= 600; Layout.preferredWidth: 232; Layout.fillHeight: true; color: win.ui.panel
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: win.inset; spacing: 10
                 ListView {
@@ -1489,7 +1510,7 @@ ApplicationWindow {
             id: workspace; orientation: Qt.Vertical
             visible: (!win.markdown && !win.overview) || win.presenting
             Layout.fillWidth: true; Layout.fillHeight: true
-            Layout.margins: win.presenting ? 0 : win.inset; Layout.leftMargin: 0
+            Layout.margins: win.presenting ? 0 : win.inset; Layout.leftMargin: win.presenting || sidebar.visible ? 0 : win.inset
             background: Rectangle { color: win.ui.background }
             handle: Rectangle {
                 implicitHeight: win.presenting ? 0 : 6
