@@ -1136,7 +1136,10 @@ ApplicationWindow {
     Popup {
         id: shortcutsOverlay; objectName: "shortcutsOverlay"
         parent: Overlay.overlay; anchors.centerIn: parent
-        modal: true; focus: true; padding: 28
+        modal: true; focus: true; padding: narrow ? 16 : 28
+        // In a phone-sized window the keys go over what they do, and the list scrolls.
+        readonly property bool narrow: win.width < 520
+        width: narrow ? win.width - 24 : implicitWidth; height: Math.min(implicitHeight, win.height - 24)
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.35) }
         background: Rectangle { color: Qt.alpha(win.ui.panel, 0.92); border.color: win.ui.windowBorder; border.width: 2; radius: win.rounding }
@@ -1161,28 +1164,34 @@ ApplicationWindow {
                 ["Ctrl+/", qsTr("Comment, hidden on slide")],
                 ["Home / End", qsTr("Start or end of the line")], ["Ctrl+Z", qsTr("Undo")], ["Ctrl+Shift+Z", qsTr("Redo")], ["Ctrl+V", qsTr("Paste text, or add and name media")] ] }
         ]
-        contentItem: ColumnLayout {
-            spacing: 22; focus: true
+        contentItem: Flickable {
+            implicitWidth: shortcutLists.implicitWidth; implicitHeight: shortcutLists.implicitHeight
+            contentHeight: shortcutLists.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds; focus: true
+            ScrollBar.vertical: ScrollBar {}
             // Window shortcuts are blocked while a modal popup is open, so toggle from here.
             Keys.onPressed: function(event) {
                 if (event.text === "?" || event.key === Qt.Key_F1) { shortcutsOverlay.close(); event.accepted = true }
             }
-            Label { text: qsTr("Keyboard shortcuts"); font.pixelSize: 16; font.bold: true; color: win.ui.foreground }
-            GridLayout {
-                columns: win.width < 820 ? 1 : 2; columnSpacing: 48; rowSpacing: 22
-                Repeater {
-                    model: shortcutsOverlay.groups
-                    ColumnLayout {
-                        required property var modelData
-                        Layout.alignment: Qt.AlignTop; spacing: 7
-                        Label { text: modelData.title.toUpperCase(); font.pixelSize: 11; font.letterSpacing: 1; color: win.ui.accent; Layout.bottomMargin: 2 }
-                        Repeater {
-                            model: modelData.keys
-                            RowLayout {
-                                required property var modelData
-                                spacing: 14
-                                Label { text: modelData[0].replace(/\+/g, " + "); font.family: "JetBrains Mono"; font.pixelSize: 12; color: win.ui.foreground; Layout.preferredWidth: 180 }
-                                Label { text: modelData[1]; font.pixelSize: 13; color: win.ui.muted }
+            ColumnLayout {
+                id: shortcutLists
+                spacing: 22; width: shortcutsOverlay.availableWidth
+                Label { text: qsTr("Keyboard shortcuts"); font.pixelSize: 16; font.bold: true; color: win.ui.foreground }
+                GridLayout {
+                    columns: win.width < 820 ? 1 : 2; columnSpacing: 48; rowSpacing: 22
+                    Repeater {
+                        model: shortcutsOverlay.groups
+                        ColumnLayout {
+                            required property var modelData
+                            Layout.alignment: Qt.AlignTop; spacing: 7
+                            Label { text: modelData.title.toUpperCase(); font.pixelSize: 11; font.letterSpacing: 1; color: win.ui.accent; Layout.bottomMargin: 2 }
+                            Repeater {
+                                model: modelData.keys
+                                GridLayout {
+                                    required property var modelData
+                                    columns: shortcutsOverlay.narrow ? 1 : 2; columnSpacing: 14; rowSpacing: 1
+                                    Label { text: modelData[0].replace(/\+/g, " + "); font.family: "JetBrains Mono"; font.pixelSize: 12; color: win.ui.foreground; Layout.preferredWidth: 180 }
+                                    Label { text: modelData[1]; font.pixelSize: 13; color: win.ui.muted; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                                }
                             }
                         }
                     }
