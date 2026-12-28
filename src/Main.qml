@@ -1036,7 +1036,7 @@ ApplicationWindow {
                 currentIndex: Math.max(0, deck.themeNames.indexOf(deck.themeName))
                 onActivated: deck.chooseTheme(currentText)
                 popup: Popup {
-                    y: themes.height + 4; width: 240; padding: 6
+                    y: themes.height + 4; width: Math.min(240, win.width - 16); padding: 6; margins: 8
                     height: Math.min(contentItem.implicitHeight + 12, 420, win.height - 100)
                     background: Rectangle { color: win.ui.panel; border.color: win.ui.border; radius: win.rounding }
                     contentItem: ListView {
@@ -1081,7 +1081,7 @@ ApplicationWindow {
                 }
                 background: Rectangle { color: fonts.hovered || fonts.popup.visible ? win.ui.hover : "transparent"; radius: win.softRadius }
                 popup: Popup {
-                    y: fonts.height + 4; width: 320; padding: 6
+                    y: fonts.height + 4; width: Math.min(320, win.width - 16); padding: 6; margins: 8
                     height: Math.min(contentItem.implicitHeight + 12, 420, win.height - 100)
                     background: Rectangle { color: win.ui.panel; border.color: win.ui.border; radius: win.rounding }
                     contentItem: ListView {
