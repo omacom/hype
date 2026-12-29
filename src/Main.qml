@@ -28,6 +28,12 @@ ApplicationWindow {
     readonly property bool canFormat: !popupOpen && !deck.compressingImage && !presenting && !overview
     readonly property int rowStep: overview && !presenting ? overviewGrid.columns : 1
     readonly property int inset: 20
+    // Right-to-left languages mirror the windows, but not the slides in them.
+    readonly property bool mirrored: Qt.application.layoutDirection === Qt.RightToLeft
+    LayoutMirroring.enabled: mirrored
+    LayoutMirroring.childrenInherit: true
+    // Slides stand side by side only in the overview, so only there does Right lead back when mirrored.
+    readonly property int rightStep: mirrored && overview && !presenting ? -1 : 1
     property string flash: ""
     property bool flashFailed: false
     property string seenExportStatus: ""
@@ -452,6 +458,8 @@ ApplicationWindow {
     }
     ApplicationWindow {
         id: presenterWindow; objectName: "presenterWindow"
+        LayoutMirroring.enabled: win.mirrored
+        LayoutMirroring.childrenInherit: true
         visible: false; minimumWidth: 800; minimumHeight: 520
         title: qsTr("%1 — Presenter View").arg(deck.title)
         color: win.ui.background
@@ -471,7 +479,7 @@ ApplicationWindow {
                 Layout.fillWidth: true; spacing: 16
                 Label {
                     text: deck.title; color: win.ui.foreground; font.pixelSize: 22; font.bold: true
-                    Layout.fillWidth: true; elide: Text.ElideRight
+                    Layout.fillWidth: true; elide: Text.ElideRight; horizontalAlignment: win.mirrored ? Text.AlignLeft : undefined
                 }
                 Label {
                     text: qsTr("Slide %1 of %2").arg(deck.selected + 1).arg(deck.count)
@@ -655,6 +663,8 @@ ApplicationWindow {
                 Label { text: qsTr("Save to %1").arg(pasteDialog.isVideo ? "videos/" : "images/"); color: win.ui.muted; font.pixelSize: 14 }
             }
             RowLayout {
+                // A file name and its extension read from left to right in every language.
+                LayoutMirroring.enabled: false; LayoutMirroring.childrenInherit: true
                 Layout.fillWidth: true; spacing: 10
                 TextField {
                     id: pasteName; objectName: "pasteName"
@@ -719,15 +729,15 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+D"; enabled: !win.popupOpen && !deck.compressingImage && (!slideEditor.activeFocus && !sourceEditor.activeFocus); onActivated: deck.duplicateSlide() }
     Shortcut { enabled: !win.popupOpen && !deck.compressingImage; sequence: "Ctrl+Return"; onActivated: { win.addSlide() } }
     Shortcut { sequence: "Delete"; enabled: !win.popupOpen && !deck.compressingImage && (!slideEditor.activeFocus && !sourceEditor.activeFocus); onActivated: deck.deleteSlide() }
-    Shortcut { sequence: "Right"; context: win.presenting ? Qt.ApplicationShortcut : Qt.WindowShortcut; enabled: !win.popupOpen && !deck.compressingImage && (win.presenting || (!slideEditor.activeFocus && !sourceEditor.activeFocus)); onActivated: deck.select(deck.selected + 1) }
-    Shortcut { sequence: "Ctrl+Right"; enabled: !win.popupOpen && !deck.compressingImage && !win.presenting && !slideEditor.activeFocus && !sourceEditor.activeFocus; onActivated: win.moveSlides(1) }
-    Shortcut { sequence: "Shift+Right"; enabled: !win.popupOpen && !deck.compressingImage && !win.presenting && !slideEditor.activeFocus && !sourceEditor.activeFocus; onActivated: { deck.extendSelection(deck.selected + 1); if (win.markdown) win.alignSource(false) } }
+    Shortcut { sequence: "Right"; context: win.presenting ? Qt.ApplicationShortcut : Qt.WindowShortcut; enabled: !win.popupOpen && !deck.compressingImage && (win.presenting || (!slideEditor.activeFocus && !sourceEditor.activeFocus)); onActivated: deck.select(deck.selected + win.rightStep) }
+    Shortcut { sequence: "Ctrl+Right"; enabled: !win.popupOpen && !deck.compressingImage && !win.presenting && !slideEditor.activeFocus && !sourceEditor.activeFocus; onActivated: win.moveSlides(win.rightStep) }
+    Shortcut { sequence: "Shift+Right"; enabled: !win.popupOpen && !deck.compressingImage && !win.presenting && !slideEditor.activeFocus && !sourceEditor.activeFocus; onActivated: { deck.extendSelection(deck.selected + win.rightStep); if (win.markdown) win.alignSource(false) } }
     Shortcut { sequence: "Down"; context: win.presenting ? Qt.ApplicationShortcut : Qt.WindowShortcut; enabled: !win.popupOpen && !deck.compressingImage && (win.presenting || (!slideEditor.activeFocus && !sourceEditor.activeFocus)); onActivated: deck.select(deck.selected + (win.presenting ? 1 : win.rowStep)) }
     Shortcut { sequence: "Ctrl+Down"; enabled: !win.popupOpen && !deck.compressingImage && !win.presenting && !slideEditor.activeFocus && !sourceEditor.activeFocus; onActivated: win.moveSlides(win.rowStep) }
     Shortcut { sequence: "Shift+Down"; enabled: !win.popupOpen && !deck.compressingImage && !win.presenting && !slideEditor.activeFocus && !sourceEditor.activeFocus; onActivated: { deck.extendSelection(deck.selected + win.rowStep); if (win.markdown) win.alignSource(false) } }
-    Shortcut { sequence: "Left"; context: win.presenting ? Qt.ApplicationShortcut : Qt.WindowShortcut; enabled: !win.popupOpen && !deck.compressingImage && (win.presenting || (!slideEditor.activeFocus && !sourceEditor.activeFocus)); onActivated: deck.select(deck.selected + -1) }
-    Shortcut { sequence: "Ctrl+Left"; enabled: !win.popupOpen && !deck.compressingImage && !win.presenting && !slideEditor.activeFocus && !sourceEditor.activeFocus; onActivated: win.moveSlides(-1) }
-    Shortcut { sequence: "Shift+Left"; enabled: !win.popupOpen && !deck.compressingImage && !win.presenting && !slideEditor.activeFocus && !sourceEditor.activeFocus; onActivated: { deck.extendSelection(deck.selected + -1); if (win.markdown) win.alignSource(false) } }
+    Shortcut { sequence: "Left"; context: win.presenting ? Qt.ApplicationShortcut : Qt.WindowShortcut; enabled: !win.popupOpen && !deck.compressingImage && (win.presenting || (!slideEditor.activeFocus && !sourceEditor.activeFocus)); onActivated: deck.select(deck.selected - win.rightStep) }
+    Shortcut { sequence: "Ctrl+Left"; enabled: !win.popupOpen && !deck.compressingImage && !win.presenting && !slideEditor.activeFocus && !sourceEditor.activeFocus; onActivated: win.moveSlides(-win.rightStep) }
+    Shortcut { sequence: "Shift+Left"; enabled: !win.popupOpen && !deck.compressingImage && !win.presenting && !slideEditor.activeFocus && !sourceEditor.activeFocus; onActivated: { deck.extendSelection(deck.selected - win.rightStep); if (win.markdown) win.alignSource(false) } }
     Shortcut { sequence: "Up"; context: win.presenting ? Qt.ApplicationShortcut : Qt.WindowShortcut; enabled: !win.popupOpen && !deck.compressingImage && (win.presenting || (!slideEditor.activeFocus && !sourceEditor.activeFocus)); onActivated: deck.select(deck.selected + (win.presenting ? -1 : -win.rowStep)) }
     Shortcut { sequence: "Ctrl+Up"; enabled: !win.popupOpen && !deck.compressingImage && !win.presenting && !slideEditor.activeFocus && !sourceEditor.activeFocus; onActivated: win.moveSlides(-win.rowStep) }
     Shortcut { sequence: "Shift+Up"; enabled: !win.popupOpen && !deck.compressingImage && !win.presenting && !slideEditor.activeFocus && !sourceEditor.activeFocus; onActivated: { deck.extendSelection(deck.selected + -win.rowStep); if (win.markdown) win.alignSource(false) } }
@@ -834,6 +844,8 @@ ApplicationWindow {
         required property bool hovered
         required property bool active
         visible: current || (hovered && win.dragIndex < 0)
+        // Its rounded corners fit the bottom left one of the frame.
+        LayoutMirroring.enabled: false
         anchors.left: parent.left; anchors.bottom: parent.bottom
         width: badgeLabel.implicitWidth + 12; height: badgeLabel.implicitHeight + 6
         color: current ? (active ? win.ui.accent : win.ui.inactiveSelection) : win.ui.border
@@ -866,14 +878,15 @@ ApplicationWindow {
         readonly property color ink: destructive ? win.ui.error : win.ui.foreground
         implicitHeight: 32
         implicitWidth: leftPadding + itemLabel.implicitWidth + (hint ? 28 + itemHint.implicitWidth : 0) + (subMenu ? 28 : 0) + rightPadding
-        leftPadding: menu && menu.hasChecks ? 32 : 12; rightPadding: 12; topPadding: 0; bottomPadding: 0
+        readonly property int checkRoom: menu && menu.hasChecks ? 32 : 12
+        leftPadding: mirrored ? 12 : checkRoom; rightPadding: mirrored ? checkRoom : 12; topPadding: 0; bottomPadding: 0
         font.pixelSize: 13
         indicator: AppIcon {
-            x: 10; anchors.verticalCenter: parent.verticalCenter; width: 14; height: 14
+            x: appMenuItem.mirrored ? parent.width - width - 10 : 10; anchors.verticalCenter: parent.verticalCenter; width: 14; height: 14
             visible: appMenuItem.checkable && appMenuItem.checked; name: "check"; color: win.ui.accent
         }
         arrow: AppIcon {
-            x: parent.width - width - 10; anchors.verticalCenter: parent.verticalCenter; width: 14; height: 14
+            x: appMenuItem.mirrored ? 10 : parent.width - width - 10; rotation: appMenuItem.mirrored ? 180 : 0; anchors.verticalCenter: parent.verticalCenter; width: 14; height: 14
             visible: !!appMenuItem.subMenu; name: "chevron-right"; color: win.ui.muted
             opacity: appMenuItem.enabled ? 1 : 0.4
         }
@@ -994,7 +1007,7 @@ ApplicationWindow {
         }
         Rectangle {
             visible: deck.exporting; Accessible.name: qsTr("Export progress")
-            x: win.inset; anchors.bottom: parent.bottom
+            anchors.left: parent.left; anchors.leftMargin: win.inset; anchors.bottom: parent.bottom
             width: (parent.width - 2 * win.inset) * deck.exportProgress; height: 2; color: win.ui.accent
         }
         RowLayout {
@@ -1176,7 +1189,7 @@ ApplicationWindow {
                             RowLayout {
                                 required property var modelData
                                 spacing: 14
-                                Label { text: modelData[0].replace(/\+/g, " + "); font.family: "JetBrains Mono"; font.pixelSize: 12; color: win.ui.foreground; Layout.preferredWidth: 180 }
+                                Label { text: modelData[0].replace(/\+/g, " + "); font.family: "JetBrains Mono"; font.pixelSize: 12; color: win.ui.foreground; horizontalAlignment: Text.AlignLeft; Layout.preferredWidth: 180 }
                                 Label { text: modelData[1]; font.pixelSize: 13; color: win.ui.muted }
                             }
                         }
@@ -1225,6 +1238,8 @@ ApplicationWindow {
             }
             onColumnsChanged: if (win.overview) Qt.callLater(revealSelection)
             onHeightChanged: if (win.overview) Qt.callLater(revealSelection)
+            // Across the columns from the first one, which mirroring puts on the right.
+            function across(x) { return win.mirrored ? columns * cellWidth - x : x }
             function updateDrop(x, y) {
                 win.dragX = x
                 win.dragY = y
@@ -1233,7 +1248,7 @@ ApplicationWindow {
                 const rows = Math.ceil(deck.count / columns)
                 dropRow = Math.max(0, Math.min(rows - 1, Math.floor((y + contentY - originY) / cellHeight)))
                 const filled = Math.min(columns, deck.count - dropRow * columns)
-                dropColumn = Math.max(0, Math.min(filled, Math.floor((x + cellWidth / 2) / cellWidth)))
+                dropColumn = Math.max(0, Math.min(filled, Math.floor((across(x) + cellWidth / 2) / cellWidth)))
                 win.dropIndex = dropRow * columns + dropColumn
             }
             function cancelDrag() {
@@ -1258,6 +1273,7 @@ ApplicationWindow {
                 opacity: win.dragIndex >= 0 && selected ? 0.4 : 1
                 HoverHandler { id: tileHover; onHoveredChanged: overviewGrid.hoveredSlide = hovered ? tile.index : overviewGrid.hoveredSlide === tile.index ? -1 : overviewGrid.hoveredSlide }
                 SlideFrame {
+                    anchors.left: parent.left
                     width: overviewGrid.tileWidth; height: overviewGrid.tileHeight
                     slide: tile.index; selected: tile.selected; hovered: tileHover.hovered; renderSize: Qt.size(480, 270)
                 }
@@ -1266,7 +1282,8 @@ ApplicationWindow {
                 parent: overviewGrid; z: 2
                 visible: win.overview && win.dragIndex >= 0 && win.dropIndex >= 0
                 width: 3; height: overviewGrid.tileHeight; color: win.ui.accent
-                x: Math.max(0, overviewGrid.dropColumn * overviewGrid.cellWidth - overviewGrid.gap / 2 - 1)
+                readonly property real start: Math.max(0, overviewGrid.dropColumn * overviewGrid.cellWidth - overviewGrid.gap / 2 - 1)
+                x: win.mirrored ? overviewGrid.across(start) - width : start
                 y: overviewGrid.originY + overviewGrid.dropRow * overviewGrid.cellHeight - overviewGrid.contentY
             }
             MouseArea {
@@ -1280,9 +1297,10 @@ ApplicationWindow {
                 property bool extending: false
                 function tileAt(x, y) {
                     // The gap beside and below a thumbnail belongs to no slide.
-                    const column = Math.floor(x / overviewGrid.cellWidth)
+                    const from = overviewGrid.across(x)
+                    const column = Math.floor(from / overviewGrid.cellWidth)
                     const row = Math.floor((y + overviewGrid.contentY - overviewGrid.originY) / overviewGrid.cellHeight)
-                    if (x - column * overviewGrid.cellWidth > overviewGrid.tileWidth) return -1
+                    if (from - column * overviewGrid.cellWidth > overviewGrid.tileWidth) return -1
                     if (y + overviewGrid.contentY - overviewGrid.originY - row * overviewGrid.cellHeight > overviewGrid.tileHeight) return -1
                     return overviewGrid.indexAt(x, y + overviewGrid.contentY)
                 }
@@ -1500,7 +1518,7 @@ ApplicationWindow {
                 property real margin: win.presenting ? 0 : 32
                 property real slideWidth: Math.min(width-margin*2,(height-margin*2)*16/9)
                 Item {
-                    id: slideFrame; objectName: "slideFrame"; width: stage.slideWidth; height: width*9/16; anchors.centerIn: parent
+                    id: slideFrame; objectName: "slideFrame"; LayoutMirroring.enabled: false; LayoutMirroring.childrenInherit: true; width: stage.slideWidth; height: width*9/16; anchors.centerIn: parent
                     // Keep the fast thumbnail behind the full render. Even if it remains visible
                     // briefly after loading, it cannot cover the sharp image once that is ready.
                     Image {

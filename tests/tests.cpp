@@ -2282,6 +2282,68 @@ static void write(const QString &path, const QString &content) {
         QCOMPARE(source->property("selectedText").toString(), QString("edited"));
         QCOMPARE(deck.count(), 5);
     }
+    void mirroredOverview() {
+        if (qEnvironmentVariable("HYPE_GUI_TESTS") == "0")
+            QSKIP("HYPE_GUI_TESTS=0 skips the window-level tests");
+        LanguageGuard guard;
+        QGuiApplication::setLayoutDirection(Qt::RightToLeft);
+        QQuickStyle::setStyle("Basic");
+        qmlRegisterType<SlideItem>("Hype", 1, 0, "SlideCanvas");
+        qmlRegisterType<AppTheme>("Hype", 1, 0, "AppTheme");
+        Deck d;
+        d.editSource("# S1\n\n---\n\n# S2\n\n---\n\n# S3\n\n---\n\n# S4\n");
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("deck", &d);
+        engine.addImageProvider("slides", new Thumbnails(&d));
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto window = qobject_cast<QQuickWindow *>(engine.rootObjects()[0]);
+        QVERIFY(window);
+        QTest::qWait(300);
+        QTest::keyClick(window, Qt::Key_M, Qt::ControlModifier);
+        auto grid = window->findChild<QQuickItem *>("overviewGrid");
+        QVERIFY(grid);
+        QTRY_VERIFY(grid->isVisible() && grid->property("columns").toInt() >= 3);
+        const double cellWidth = grid->property("cellWidth").toDouble();
+        // The first slide is the rightmost one, against the window's inset.
+        auto across = [&](double x) {
+            return grid->mapToScene(QPointF(grid->property("columns").toInt() * cellWidth - x, 60)).toPoint();
+        };
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, across(1.5 * cellWidth));
+        QCOMPARE(d.selected(), 1);
+        // The arrows go the way they point.
+        QTest::keyClick(window, Qt::Key_Left);
+        QCOMPARE(d.selected(), 2);
+        QTest::keyClick(window, Qt::Key_Right, Qt::ShiftModifier);
+        QCOMPARE(d.selectionFirst(), 1);
+        QCOMPARE(d.selectionLast(), 2);
+        // A slide let go just before the third one lands there.
+        const QPoint from = across(0.5 * cellWidth), to = across(2.2 * cellWidth);
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, from);
+        for (int step = 1; step <= 20; ++step)
+            QTest::mouseMove(window, from + (to - from) * step / 20, 10);
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, to);
+        QCOMPARE(d.slide(0).trimmed(), "# S2");
+        QCOMPARE(d.slide(1).trimmed(), "# S1");
+        QCOMPARE(d.slide(2).trimmed(), "# S3");
+        // A pasted file's name stays in front of its extension.
+        auto naming = window->findChild<QObject *>("pasteDialog");
+        auto name = window->findChild<QQuickItem *>("pasteName");
+        QVERIFY(naming && name && QMetaObject::invokeMethod(naming, "open"));
+        const auto extension = name->parentItem()->childItems().constLast();
+        QTRY_VERIFY(naming->property("opened").toBool());
+        window->grabWindow(); // The row is mirrored, or not, by the time it's drawn.
+        QVERIFY(name->x() < extension->x());
+        QVERIFY(QMetaObject::invokeMethod(naming, "close"));
+        QTRY_VERIFY(!naming->property("visible").toBool());
+        // While presenting, Right still leads to the next slide.
+        d.select(0);
+        QTest::keyClick(window, Qt::Key_F5);
+        QTRY_VERIFY(window->property("presenting").toBool());
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(d.selected(), 1);
+        QTest::keyClick(window, Qt::Key_Escape);
+    }
     void overviewMode() {
         if (qEnvironmentVariable("HYPE_GUI_TESTS") == "0")
             QSKIP("HYPE_GUI_TESTS=0 skips the window-level tests");
