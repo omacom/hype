@@ -972,6 +972,62 @@ static void write(const QString &path, const QString &content) {
         window->setProperty("allowClose", true);
         window->close();
     }
+    void typingKeepsNonBreakingSpaces() {
+        if (qEnvironmentVariable("HYPE_GUI_TESTS") == "0")
+            QSKIP("HYPE_GUI_TESTS=0 skips the window-level tests");
+        // French puts a non-breaking space before ! and ?. The second slide also has a line separator.
+        const QString first = QStringLiteral("# Bonjour\u00a0!\n\nPr\u00eat\u00a0?"),
+                      second = QStringLiteral("# Prix\n\n10\u00a0000\u00a0\u20ac\u2028net\n");
+        const QString original = first + "\n\n---\n\n" + second;
+        Deck deck;
+        deck.editSource(original);
+        QQuickStyle::setStyle("Basic");
+        qmlRegisterType<SlideItem>("Hype", 1, 0, "SlideCanvas");
+        qmlRegisterType<AppTheme>("Hype", 1, 0, "AppTheme");
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("deck", &deck);
+        engine.addImageProvider("slides", new Thumbnails(&deck));
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+
+        auto slideEditor = window->findChild<QQuickItem *>("slideEditor");
+        QVERIFY(slideEditor);
+        slideEditor->forceActiveFocus();
+        slideEditor->setProperty("cursorPosition", int(first.size()));
+        QTest::keyClick(window, Qt::Key_X, Qt::NoModifier);
+        QCOMPARE(deck.source(), first + "x\n\n---\n\n" + second);
+        deck.undo();
+        QCOMPARE(deck.source(), original);
+
+        // The Markdown editor holds every slide.
+        QVERIFY(QMetaObject::invokeMethod(window, "openMarkdown"));
+        auto sourceEditor = window->findChild<QQuickItem *>("sourceEditor");
+        QVERIFY(sourceEditor);
+        sourceEditor->forceActiveFocus();
+        sourceEditor->setProperty("cursorPosition", int(first.size()));
+        QTest::keyClick(window, Qt::Key_X, Qt::NoModifier);
+        QCOMPARE(deck.source(), first + "x\n\n---\n\n" + second);
+
+        // So do the formatting shortcuts.
+        QVERIFY(QMetaObject::invokeMethod(sourceEditor, "select", Q_ARG(int, 2), Q_ARG(int, 9)));
+        QVERIFY(QMetaObject::invokeMethod(window, "formatSlide", Q_ARG(QVariant, "bold")));
+        QCOMPARE(deck.source(), QString(first + "x\n\n---\n\n" + second).replace("Bonjour", "**Bonjour**"));
+
+        // Undoing the only non-breaking space reaches the editor too.
+        deck.editSource("# Prix");
+        QVERIFY(QMetaObject::invokeMethod(sourceEditor, "select", Q_ARG(int, 1), Q_ARG(int, 2)));
+        QTest::sendKeyEvent(QTest::Click, window, Qt::Key_nobreakspace, QStringLiteral("\u00a0"), Qt::NoModifier);
+        QCOMPARE(deck.source(), QStringLiteral("#\u00a0Prix"));
+        deck.undo();
+        QCOMPARE(deck.source(), QStringLiteral("# Prix"));
+        sourceEditor->setProperty("cursorPosition", 6);
+        QTest::keyClick(window, Qt::Key_X, Qt::NoModifier);
+        QCOMPARE(deck.source(), QStringLiteral("# Prixx"));
+        window->setProperty("allowClose", true);
+        window->close();
+    }
     void presenterScreensAndCloseWhilePresenting() {
         if (qEnvironmentVariable("HYPE_GUI_TESTS") == "0")
             QSKIP("HYPE_GUI_TESTS=0 skips the window-level tests");
