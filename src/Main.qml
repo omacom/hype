@@ -377,17 +377,22 @@ ApplicationWindow {
             sourceFlick.contentY = Math.max(0, Math.min(maxY, nextY))
         })
     }
+    // Setting text an editor thinks it already has does nothing, and it takes a non-breaking space for an ordinary one.
+    function setEditorText(editor, text) {
+        if (editor.text === text) editor.text = ""
+        editor.text = text
+    }
     function syncSourceEditor() {
         syncingEditor = true
         if (deck.editorText(sourceEditor.textDocument) !== deck.source) {
             sourceOnlyCursor = -1
-            sourceEditor.text = deck.source
+            setEditorText(sourceEditor, deck.source)
         }
         syncingEditor = false
     }
     function syncEditors() {
         syncingEditor = true
-        if (!editingSlide && deck.editorText(slideEditor.textDocument) !== deck.slideText) slideEditor.text = deck.slideText
+        if (!editingSlide && deck.editorText(slideEditor.textDocument) !== deck.slideText) setEditorText(slideEditor, deck.slideText)
         if (lastSelected !== deck.selected) {
             sourceOnlyCursor = -1
             slideEditor.cursorPosition = 0

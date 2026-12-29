@@ -1014,6 +1014,17 @@ static void write(const QString &path, const QString &content) {
         QVERIFY(QMetaObject::invokeMethod(sourceEditor, "select", Q_ARG(int, 2), Q_ARG(int, 9)));
         QVERIFY(QMetaObject::invokeMethod(window, "formatSlide", Q_ARG(QVariant, "bold")));
         QCOMPARE(deck.source(), QString(first + "x\n\n---\n\n" + second).replace("Bonjour", "**Bonjour**"));
+
+        // Undoing the only non-breaking space reaches the editor too.
+        deck.editSource("# Prix");
+        QVERIFY(QMetaObject::invokeMethod(sourceEditor, "select", Q_ARG(int, 1), Q_ARG(int, 2)));
+        QTest::sendKeyEvent(QTest::Click, window, Qt::Key_nobreakspace, QStringLiteral("\u00a0"), Qt::NoModifier);
+        QCOMPARE(deck.source(), QStringLiteral("#\u00a0Prix"));
+        deck.undo();
+        QCOMPARE(deck.source(), QStringLiteral("# Prix"));
+        sourceEditor->setProperty("cursorPosition", 6);
+        QTest::keyClick(window, Qt::Key_X, Qt::NoModifier);
+        QCOMPARE(deck.source(), QStringLiteral("# Prixx"));
         window->setProperty("allowClose", true);
         window->close();
     }
