@@ -7,6 +7,7 @@
 #include <QTimer>
 #include <QUrl>
 #include <QVariantMap>
+#include <QtQuick/QQuickTextDocument>
 class QProcess;
 
 struct Slide {
@@ -121,6 +122,8 @@ class Deck : public QAbstractListModel {
     Q_INVOKABLE void selectAt(int position);
     Q_INVOKABLE int sourcePosition() const;
     Q_INVOKABLE int sourceEndPosition() const;
+    // An editor's text exactly as typed. Its text property has spaces for non-breaking ones.
+    Q_INVOKABLE static QString editorText(QQuickTextDocument *document);
     Q_INVOKABLE void editSource(const QString &value);
     Q_INVOKABLE void editSlide(const QString &value);
     Q_INVOKABLE void moveSlide(int from, int to);

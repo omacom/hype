@@ -238,14 +238,14 @@ ApplicationWindow {
     }
     function formatSlide(kind) {
         if (markdown) {
-            const sourceEdit = Markdown.format(sourceEditor.text, sourceEditor.selectionStart, sourceEditor.selectionEnd, kind)
+            const sourceEdit = Markdown.format(deck.editorText(sourceEditor.textDocument), sourceEditor.selectionStart, sourceEditor.selectionEnd, kind)
             sourceEditor.forceActiveFocus()
             deck.editSource(sourceEdit.text)
             syncEditors()
             sourceEditor.select(sourceEdit.start, sourceEdit.end)
             return
         }
-        const edit = Markdown.format(slideEditor.text, slideEditor.selectionStart, slideEditor.selectionEnd, kind)
+        const edit = Markdown.format(deck.editorText(slideEditor.textDocument), slideEditor.selectionStart, slideEditor.selectionEnd, kind)
         slideEditor.forceActiveFocus()
         deck.editSlide(edit.text)
         slideEditor.select(edit.start, edit.end)
@@ -379,7 +379,7 @@ ApplicationWindow {
     }
     function syncSourceEditor() {
         syncingEditor = true
-        if (sourceEditor.text !== deck.source) {
+        if (deck.editorText(sourceEditor.textDocument) !== deck.source) {
             sourceOnlyCursor = -1
             sourceEditor.text = deck.source
         }
@@ -387,7 +387,7 @@ ApplicationWindow {
     }
     function syncEditors() {
         syncingEditor = true
-        if (!editingSlide && slideEditor.text !== deck.slideText) slideEditor.text = deck.slideText
+        if (!editingSlide && deck.editorText(slideEditor.textDocument) !== deck.slideText) slideEditor.text = deck.slideText
         if (lastSelected !== deck.selected) {
             sourceOnlyCursor = -1
             slideEditor.cursorPosition = 0
@@ -1607,7 +1607,7 @@ ApplicationWindow {
                                 if (!win.syncingEditor && activeFocus) {
                                     const previousCount = deck.count
                                     win.editingSlide = true
-                                    deck.editSlide(text)
+                                    deck.editSlide(deck.editorText(textDocument))
                                     win.editingSlide = false
                                     if (deck.count !== previousCount) win.syncEditors()
                                 }
@@ -1650,7 +1650,11 @@ ApplicationWindow {
                             color: win.ui.foreground; selectionColor: win.ui.selection; selectedTextColor: win.ui.selectionText
                             font.family: "JetBrains Mono"; font.pixelSize: 18
                             wrapMode: TextEdit.NoWrap; leftPadding: 32; topPadding: 30; bottomPadding: 30
-                            onTextChanged: { if (!win.syncingEditor && activeFocus && text !== deck.source) deck.editSource(text) }
+                            onTextChanged: {
+                                if (win.syncingEditor || !activeFocus) return
+                                const source = deck.editorText(textDocument)
+                                if (source !== deck.source) deck.editSource(source)
+                            }
                             onCursorPositionChanged: { if (!win.syncingEditor && activeFocus) deck.selectAt(cursorPosition) }
                             Keys.onPressed: function(event) { win.editorKey(sourceEditor, sourceFlick, event) }
                         }

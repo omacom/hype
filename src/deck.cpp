@@ -409,6 +409,11 @@ void Deck::selectAt(int position) {
 }
 int Deck::sourcePosition() const { return m_parsed.slides.value(m_selected).start; }
 int Deck::sourceEndPosition() const { return m_parsed.slides.value(m_selected).end; }
+QString Deck::editorText(QQuickTextDocument *document) {
+    QString text = document->textDocument()->toRawText();
+    text.replace(QChar::ParagraphSeparator, '\n');
+    return text;
+}
 void Deck::editSource(const QString &s) { apply(s, m_selected); }
 void Deck::editSlide(const QString &s) {
     const auto range = m_parsed.slides.value(m_selected);
