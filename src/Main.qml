@@ -479,7 +479,7 @@ ApplicationWindow {
                 Layout.fillWidth: true; spacing: 16
                 Label {
                     text: deck.title; color: win.ui.foreground; font.pixelSize: 22; font.bold: true
-                    Layout.fillWidth: true; elide: Text.ElideRight; horizontalAlignment: Text.AlignLeft
+                    Layout.fillWidth: true; elide: Text.ElideRight; horizontalAlignment: win.mirrored ? Text.AlignLeft : undefined
                 }
                 Label {
                     text: qsTr("Slide %1 of %2").arg(deck.selected + 1).arg(deck.count)
@@ -663,6 +663,8 @@ ApplicationWindow {
                 Label { text: qsTr("Save to %1").arg(pasteDialog.isVideo ? "videos/" : "images/"); color: win.ui.muted; font.pixelSize: 14 }
             }
             RowLayout {
+                // A file name and its extension read from left to right in every language.
+                LayoutMirroring.enabled: false; LayoutMirroring.childrenInherit: true
                 Layout.fillWidth: true; spacing: 10
                 TextField {
                     id: pasteName; objectName: "pasteName"

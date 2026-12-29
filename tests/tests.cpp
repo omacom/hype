@@ -2326,6 +2326,16 @@ static void write(const QString &path, const QString &content) {
         QCOMPARE(d.slide(0).trimmed(), "# S2");
         QCOMPARE(d.slide(1).trimmed(), "# S1");
         QCOMPARE(d.slide(2).trimmed(), "# S3");
+        // A pasted file's name stays in front of its extension.
+        auto naming = window->findChild<QObject *>("pasteDialog");
+        auto name = window->findChild<QQuickItem *>("pasteName");
+        QVERIFY(naming && name && QMetaObject::invokeMethod(naming, "open"));
+        const auto extension = name->parentItem()->childItems().constLast();
+        QTRY_VERIFY(naming->property("opened").toBool());
+        window->grabWindow(); // The row is mirrored, or not, by the time it's drawn.
+        QVERIFY(name->x() < extension->x());
+        QVERIFY(QMetaObject::invokeMethod(naming, "close"));
+        QTRY_VERIFY(!naming->property("visible").toBool());
         // While presenting, Right still leads to the next slide.
         d.select(0);
         QTest::keyClick(window, Qt::Key_F5);
