@@ -405,7 +405,15 @@ ApplicationWindow {
         player.source = nextVideo
         if (presenting && deck.media.video && deck.media.autoplay) player.play()
     }
-    Component.onCompleted: { syncSourceEditor(); syncEditors(); syncVideo(true); lastSelected = deck.selected; Qt.callLater(thumbnails.revealSelection); if (deck.path !== "") focusForDeck(true) }
+    Component.onCompleted: {
+        syncSourceEditor()
+        syncEditors()
+        syncVideo(true)
+        lastSelected = deck.selected
+        Qt.callLater(thumbnails.revealSelection)
+        if (deck.path !== "") focusForDeck(true)
+        flashStatus(deck.status, false)
+    }
     Connections {
         target: deck
         function onCompressingImageChanged() {

@@ -228,6 +228,7 @@
   "The slide changed. Paste the image again.": "The slide changed. Paste the image again.",
   "Theme: %1": "Theme: %1",
   "There are no slides to export.": "There are no slides to export.",
+  "This file isn't UTF-8 text, so Hype won't save over it. Use Save As to make a copy.": "This file isn't UTF-8 text, so Hype won't save over it. Use Save As to make a copy.",
   "Timed out inspecting video: %1": "Timed out inspecting video: %1",
   "Top": "Top",
   "Top left": "Top left",
