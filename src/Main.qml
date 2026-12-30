@@ -71,6 +71,8 @@ ApplicationWindow {
     property var presentationReturnScreen: null
     property int presentationReturnVisibility: Window.Windowed
     property rect presentationReturnGeometry: Qt.rect(0, 0, 0, 0)
+    property bool onWayland: Qt.platform.pluginName.startsWith("wayland")
+    property bool presentationViaVisibility: false
     function togglePresent() {
         presenting = !presenting
         if (presenting) {
@@ -82,12 +84,17 @@ ApplicationWindow {
             presentationReturnVisibility = win.visibility
             presentationReturnGeometry = Qt.rect(win.x, win.y, win.width, win.height)
             const screens = presentationScreens(current, displays)
-            // Set the output before mapping fullscreen, and move within virtual desktops too.
-            win.hide()
-            win.screen = screens.audience
-            win.x = screens.audience.virtualX
-            win.y = screens.audience.virtualY
-            win.showFullScreen()
+            // Hiding a Wayland window discards its placement. Keep it mapped on the same output.
+            presentationViaVisibility = onWayland && sameScreen(screens.audience, current)
+            if (presentationViaVisibility) {
+                win.visibility = Window.FullScreen
+            } else {
+                win.hide()
+                win.screen = screens.audience
+                win.x = screens.audience.virtualX
+                win.y = screens.audience.virtualY
+                win.showFullScreen()
+            }
             if (screens.notes) {
                 presenterWindow.screen = screens.notes
                 presenterWindow.x = screens.notes.virtualX
@@ -98,20 +105,24 @@ ApplicationWindow {
         } else {
             presenterWindow.hide()
             if (player) player.stop()
-            // Clear fullscreen before restoring the editor's output and geometry.
-            // Remap only after both are set, since showNormal restores Qt's own saved geometry.
-            win.hide()
-            win.showNormal()
-            win.hide()
-            if (presentationReturnScreen) win.screen = presentationReturnScreen
-            if (presentationReturnGeometry.width > 0) {
-                win.x = presentationReturnGeometry.x
-                win.y = presentationReturnGeometry.y
-                win.width = presentationReturnGeometry.width
-                win.height = presentationReturnGeometry.height
+            if (presentationViaVisibility) {
+                win.visibility = presentationReturnVisibility || Window.Windowed
+            } else {
+                // Clear fullscreen before restoring the editor's output and geometry.
+                // Remap only after both are set, since showNormal restores Qt's own saved geometry.
+                win.hide()
+                win.showNormal()
+                win.hide()
+                if (presentationReturnScreen) win.screen = presentationReturnScreen
+                if (presentationReturnGeometry.width > 0) {
+                    win.x = presentationReturnGeometry.x
+                    win.y = presentationReturnGeometry.y
+                    win.width = presentationReturnGeometry.width
+                    win.height = presentationReturnGeometry.height
+                }
+                if (presentationReturnVisibility === Window.Maximized) win.showMaximized()
+                else win.showNormal()
             }
-            if (presentationReturnVisibility === Window.Maximized) win.showMaximized()
-            else win.showNormal()
             Qt.callLater(function() {
                 win.requestActivate()
                 stage.forceActiveFocus()
