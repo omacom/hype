@@ -3814,26 +3814,19 @@ static void write(const QString &path, const QString &content) {
         Deck deck;
         deck.editSource(slides.join("\n---\n"));
 
+        std::atomic_int done{0}, wrongThread{0};
+        QObject observer;
         Thumbnails provider(&deck);
-        QThread *const expected = QThread::currentThread();
-        const auto done = std::make_shared<std::atomic_int>(0);
-        const auto wrongThread = std::make_shared<std::atomic_int>(0);
 
         // Pre-warm slide 0 at thumbnail size so cached hits are exercised too.
         QVERIFY(!provider.requestImage(deck.renderId(0), nullptr, QSize(340, 192)).isNull());
 
-        const int perRound = 4; // cached thumb, uncached thumb, uncached stage preview, cancelled
-        const int activeTotal = rounds * perRound;
-        const int total = activeTotal + 1; // +1 post-shutdown response
+        const int activeTotal = rounds * 4;
         auto track = [&](QQuickImageResponse *r) {
-            QObject::connect(
-                r, &QQuickImageResponse::finished, r,
-                [expected, done, wrongThread] {
-                    if (QThread::currentThread() != expected)
-                        wrongThread->fetch_add(1, std::memory_order_relaxed);
-                    done->fetch_add(1, std::memory_order_acq_rel);
-                },
-                Qt::DirectConnection);
+            connect(r, &QQuickImageResponse::finished, &observer, [&] {
+                if (QThread::currentThread() != observer.thread()) ++wrongThread;
+                ++done;
+            }, Qt::DirectConnection);
             QObject::connect(r, &QQuickImageResponse::finished, r, &QObject::deleteLater);
         };
 
@@ -3845,13 +3838,13 @@ static void write(const QString &path, const QString &content) {
             track(cancelled);
             cancelled->cancel();
         }
-        QTRY_COMPARE_WITH_TIMEOUT(done->load(std::memory_order_acquire), activeTotal, 15000);
-        QCOMPARE(wrongThread->load(std::memory_order_relaxed), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(done.load(), activeTotal, 15000);
+        QCOMPARE(wrongThread.load(), 0);
 
         provider.shutdown();
         track(provider.requestImageResponse(deck.renderId(0), QSize(340, 192)));
-        QTRY_COMPARE(done->load(std::memory_order_acquire), total);
-        QCOMPARE(wrongThread->load(std::memory_order_relaxed), 0);
+        QTRY_COMPARE(done.load(), activeTotal + 1);
+        QCOMPARE(wrongThread.load(), 0);
     }
     void benchmarkNavigation() {
         if (!qEnvironmentVariableIsSet("HYPE_NAV_BENCHMARK"))
