@@ -1045,7 +1045,7 @@ static void write(const QString &path, const QString &content) {
         qmlRegisterType<AppTheme>("Hype", 1, 0, "AppTheme");
         QQmlApplicationEngine engine;
         engine.rootContext()->setContextProperty("deck", &deck);
-        engine.rootContext()->setContextProperty("isWayland", true);
+        engine.setInitialProperties({{"onWayland", true}});
         engine.addImageProvider("slides", new Thumbnails(&deck));
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
