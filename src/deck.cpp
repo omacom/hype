@@ -780,7 +780,12 @@ bool Deck::validateStructure(const QString &operation) {
 bool Deck::savePath(const QString &path) {
     if (!validateStructure("save"))
         return false;
-    if (QFileInfo(path).absoluteFilePath() == m_path && m_externalChange) {
+    const QFileInfo target(path);
+    // The open presentation, by this path or by another that leads to it.
+    const QString real = target.canonicalFilePath();
+    const bool current = target.absoluteFilePath() == m_path ||
+                         (!real.isEmpty() && real == QFileInfo(m_path).canonicalFilePath());
+    if (current && m_externalChange) {
         setStatus(tr("File changed on disk. Use Save As to keep both versions."));
         return false;
     }
@@ -796,18 +801,17 @@ bool Deck::savePath(const QString &path) {
             setStatus(tr("Cannot read the existing presentation: %1").arg(disk.errorString()));
             return false;
         }
-        if (QFileInfo(path).absoluteFilePath() == m_path && QString::fromUtf8(previous) != m_saved) {
+        if (current && QString::fromUtf8(previous) != m_saved) {
             m_externalChange = true;
             setStatus(tr("File changed on disk. Save a copy or reopen."));
             return false;
         }
-        if (QFileInfo(path).absoluteFilePath() == m_path && !previous.isValidUtf8()) {
+        if (current && !previous.isValidUtf8()) {
             setStatus(notUtf8());
             return false;
         }
     }
     const QByteArray next = m_source.toUtf8();
-    const QFileInfo target(path);
     const QString backupPrefix = target.fileName() + ".";
     QDir backups(target.absolutePath() + "/.hype-backups");
     if (!previous.isEmpty() && previous != next) {
@@ -827,9 +831,9 @@ bool Deck::savePath(const QString &path) {
     }
     // Keep every saved version. Autosaving must not age the last good deck out
     // of a small rolling backup window.
-    if (QFileInfo(path).absoluteFilePath() != m_path)
+    if (target.absoluteFilePath() != m_path)
         retireDraft();
-    m_path = QFileInfo(path).absoluteFilePath();
+    m_path = target.absoluteFilePath();
     m_saved = m_source;
     m_externalChange = false;
     watch();
